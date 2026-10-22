@@ -1,18 +1,29 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
-import * as SplashScreen from 'expo-splash-screen';
-import { useColorScheme } from 'react-native';
+import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
+import { C, F } from '@/theme';
 
-SplashScreen.preventAutoHideAsync();
+const theme = { ...DarkTheme, colors: { ...DarkTheme.colors, background: C.bg, card: C.bg, text: C.text, border: C.line, primary: C.text } };
+const pushed = { headerShown: true, headerStyle: { backgroundColor: C.bg }, headerTintColor: C.text, headerShadowVisible: false,
+  headerTitleStyle: { fontFamily: F.serif, fontWeight: '600' as const }, headerBackButtonDisplayMode: 'minimal' as const };
 
-export default function TabLayout() {
-  const colorScheme = useColorScheme();
+export default function RootLayout() {
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <AnimatedSplashOverlay />
-      <AppTabs />
+    <ThemeProvider value={theme}>
+      <StatusBar style="light" />
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: C.bg } }}>
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen
+          name="log"
+          options={{ presentation: 'formSheet', sheetAllowedDetents: [0.62], sheetGrabberVisible: true, sheetCornerRadius: 24,
+            contentStyle: { backgroundColor: C.card } }}
+        />
+        <Stack.Screen name="entry/[id]" options={{ presentation: 'modal', contentStyle: { backgroundColor: C.bg } }} />
+        <Stack.Screen name="welcome" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
+        <Stack.Screen name="settings" options={{ ...pushed, title: 'Settings' }} />
+        <Stack.Screen name="medicines" options={{ ...pushed, title: 'Medicines' }} />
+        <Stack.Screen name="tags/[type]" options={{ ...pushed, title: '' }} />
+      </Stack>
     </ThemeProvider>
   );
 }

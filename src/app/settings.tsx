@@ -1,0 +1,62 @@
+// Settings: modes, lists, getting data out and back in, and deleting it.
+import { router } from 'expo-router';
+
+import { confirm, notify } from '@/components/confirm';
+import { Group, H2, Muted, Row, Screen, SwitchRow } from '@/components/ui';
+import { fromBackup, toBackup } from '@/lib/backup';
+import { toCsv } from '@/lib/csv';
+import { dateKey } from '@/lib/model';
+import { pickText, shareText } from '@/lib/share';
+import { deleteEverything, getData, replaceAllData, setSetting, useData } from '@/lib/store';
+
+export default function Settings() {
+  const d = useData();
+  const n = d.entries.length;
+
+  const restore = async () => {
+    const text = await pickText();
+    if (!text) return;
+    try {
+      const next = fromBackup(text);
+      if (await confirm('Restore this backup?', `It has ${next.entries.length} entries. It replaces everything in Dimroom now (${n} entries).`, 'Restore')) {
+        replaceAllData(next);
+        notify('Restored', `${next.entries.length} entries are back.`);
+      }
+    } catch (err) {
+      notify("Couldn't restore", (err as Error).message);
+    }
+  };
+
+  const wipe = async () => {
+    if (!(await confirm('Delete everything?', `This removes all ${n} entries, your medicines and notes from this phone. Save a backup first if you might want them.`, 'Continue'))) return;
+    if (await confirm('Are you sure?', 'This cannot be undone.', 'Delete everything')) deleteEverything();
+  };
+
+  return (
+    <Screen edges={['left', 'right', 'bottom']}>
+      <Group>
+        <SwitchRow label="Daily mode" hint="Rate each day in one tap, for headaches that don't start and stop." value={d.settings.dailyMode} onChange={v => setSetting('dailyMode', v)} />
+        <SwitchRow label="Vibration on tap" value={d.settings.haptics} onChange={v => setSetting('haptics', v)} />
+      </Group>
+
+      <Group>
+        <Row label="Medicines" value={`${d.medicines.filter(m => !m.hidden).length} ›`} onPress={() => router.push('/medicines')} />
+        <Row label="Symptoms" onPress={() => router.push({ pathname: '/tags/[type]', params: { type: 'symptom' } })} />
+        <Row label="Possible triggers" onPress={() => router.push({ pathname: '/tags/[type]', params: { type: 'trigger' } })} />
+      </Group>
+
+      <H2>Your data</H2>
+      <Group>
+        <Row label="Export as a spreadsheet" onPress={() => shareText(toCsv(getData()), `Dimroom export ${dateKey(Date.now())}.csv`, 'text/csv')} />
+        <Row label="Save a backup file" onPress={() => shareText(toBackup(getData()), `Dimroom backup ${dateKey(Date.now())}.json`, 'application/json')} />
+        <Row label="Restore from a backup file" onPress={restore} />
+        <Row label="Delete everything" danger onPress={wipe} />
+      </Group>
+      <Muted>Everything stays on this phone: no account, no tracking, nothing sent anywhere. A backup file is the way to keep a copy or move to a new phone; save one now and then to Files or email it to yourself.</Muted>
+
+      <H2>About</H2>
+      <Muted>Dimroom is a diary. It records what you enter and lays it out clearly; it doesn't diagnose anything or give medical advice. Talk to your doctor about your treatment.</Muted>
+      <Muted>Version 0.1 (test build)</Muted>
+    </Screen>
+  );
+}

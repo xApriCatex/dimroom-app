@@ -1,0 +1,171 @@
+// The diary in memory, mirrored to storage on every change. Screens read it with useData() and refresh by themselves.
+import { useEffect, useState, useSyncExternalStore } from 'react';
+
+import * as db from './db';
+import {
+  type Data, DEFAULT_SETTINGS, type Dose, type Entry, type Medicine, newId, noonOf, type Relief, SEED_SYMPTOMS, SEED_TRIGGERS,
+  type Settings, type Tag,
+} from './model';
+
+let data: Data = db.loadAll();
+const listeners = new Set<() => void>();
+
+function commit(next: Partial<Data>) {
+  data = { ...data, ...next };
+  listeners.forEach(l => l());
+}
+
+// First run: the starter lists of symptoms and possible triggers.
+if (data.tags.length === 0) {
+  const tags: Tag[] = [
+    ...SEED_SYMPTOMS.map((label, i) => ({ id: newId() + i, type: 'symptom' as const, label, hidden: false, sort: i })),
+    ...SEED_TRIGGERS.map((label, i) => ({ id: newId() + 's' + i, type: 'trigger' as const, label, hidden: false, sort: i })),
+  ];
+  tags.forEach(t => db.put('tag', t));
+  data = { ...data, tags };
+}
+
+function subscribe(l: () => void) {
+  listeners.add(l);
+  return () => listeners.delete(l);
+}
+
+export function useData(): Data {
+  return useSyncExternalStore(subscribe, () => data, () => data);
+}
+
+export function getData(): Data {
+  return data;
+}
+
+/** Current time, refreshed every `everyMs` so running timers stay right. */
+export function useNow(everyMs = 30_000): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), everyMs);
+    return () => clearInterval(t);
+  }, [everyMs]);
+  return now;
+}
+
+const byStart = (a: Entry, b: Entry) => a.startAt - b.startAt;
+
+function putEntry(e: Entry) {
+  db.put('entry', e);
+  commit({ entries: [...data.entries.filter(x => x.id !== e.id), e].sort(byStart) });
+}
+
+// ---- entries ----
+export function startAttack(severity: number, at = Date.now(), endAt: number | null = null): Entry {
+  const now = Date.now();
+  const e: Entry = { id: newId(), kind: 'attack', startAt: at, endAt, severity, day: null, notes: '', tags: [], createdAt: now, updatedAt: now };
+  putEntry(e);
+  return e;
+}
+
+export function updateEntry(id: string, changes: Partial<Omit<Entry, 'id' | 'createdAt'>>) {
+  const e = data.entries.find(x => x.id === id);
+  if (e) putEntry({ ...e, ...changes, updatedAt: Date.now() });
+}
+
+export function endAttack(id: string, at = Date.now()) {
+  const e = data.entries.find(x => x.id === id);
+  if (e) updateEntry(id, { endAt: Math.max(at, e.startAt) });
+}
+
+export function toggleTag(entryId: string, tagId: string) {
+  const e = data.entries.find(x => x.id === entryId);
+  if (e) updateEntry(entryId, { tags: e.tags.includes(tagId) ? e.tags.filter(t => t !== tagId) : [...e.tags, tagId] });
+}
+
+/** One rating per day; picking another rating replaces it (spec check 5). */
+export function rateDay(key: string, severity: number) {
+  const existing = data.entries.find(e => e.kind === 'day' && e.day === key);
+  if (existing) return updateEntry(existing.id, { severity });
+  const now = Date.now();
+  putEntry({ id: newId(), kind: 'day', startAt: noonOf(key), endAt: null, severity, day: key, notes: '', tags: [], createdAt: now, updatedAt: now });
+}
+
+let lastDeleted: { entry: Entry; doses: Dose[]; at: number } | null = null;
+
+export function removeEntry(id: string) {
+  const entry = data.entries.find(x => x.id === id);
+  if (!entry) return;
+  const doses = data.doses.filter(d => d.entryId === id);
+  doses.forEach(d => db.del('dose', d.id));
+  db.del('entry', id);
+  lastDeleted = { entry, doses, at: Date.now() };
+  commit({ entries: data.entries.filter(x => x.id !== id), doses: data.doses.filter(d => d.entryId !== id) });
+}
+
+/** The entry deleted in the last few seconds, for the Undo bar. */
+export function recentlyDeleted(now: number, withinMs = 8000) {
+  return lastDeleted && now - lastDeleted.at < withinMs ? lastDeleted : null;
+}
+
+export function undoDelete() {
+  if (!lastDeleted) return;
+  const { entry, doses } = lastDeleted;
+  lastDeleted = null;
+  db.put('entry', entry);
+  doses.forEach(d => db.put('dose', d));
+  commit({ entries: [...data.entries, entry].sort(byStart), doses: [...data.doses, ...doses] });
+}
+
+// ---- doses ----
+export function addDose(medicineId: string, entryId: string | null, takenAt = Date.now()): Dose {
+  const d: Dose = { id: newId(), entryId, medicineId, takenAt, relief: null };
+  db.put('dose', d);
+  commit({ doses: [...data.doses, d] });
+  return d;
+}
+
+export function updateDose(id: string, changes: Partial<{ takenAt: number; relief: Relief; medicineId: string }>) {
+  const d = data.doses.find(x => x.id === id);
+  if (!d) return;
+  const next = { ...d, ...changes };
+  db.put('dose', next);
+  commit({ doses: data.doses.map(x => (x.id === id ? next : x)) });
+}
+
+export function removeDose(id: string) {
+  db.del('dose', id);
+  commit({ doses: data.doses.filter(x => x.id !== id) });
+}
+
+// ---- medicines ----
+export function saveMedicine(m: Partial<Medicine> & { name: string }): Medicine {
+  const existing = m.id ? data.medicines.find(x => x.id === m.id) : undefined;
+  const next: Medicine = existing
+    ? { ...existing, ...m }
+    : { id: newId(), name: m.name, limitDays: m.limitDays ?? null, hidden: false, sort: data.medicines.length };
+  db.put('medicine', next);
+  commit({ medicines: [...data.medicines.filter(x => x.id !== next.id), next].sort((a, b) => a.sort - b.sort) });
+  return next;
+}
+
+// ---- symptoms and triggers ----
+export function saveTag(t: Partial<Tag> & { label: string; type: Tag['type'] }): Tag {
+  const existing = t.id ? data.tags.find(x => x.id === t.id) : undefined;
+  const next: Tag = existing ? { ...existing, ...t } : { id: newId(), type: t.type, label: t.label, hidden: false, sort: data.tags.length };
+  db.put('tag', next);
+  commit({ tags: [...data.tags.filter(x => x.id !== next.id), next].sort((a, b) => a.sort - b.sort) });
+  return next;
+}
+
+// ---- settings ----
+export function setSetting<K extends keyof Settings>(key: K, value: Settings[K]) {
+  db.putSetting(key, value);
+  commit({ settings: { ...data.settings, [key]: value } });
+}
+
+// ---- whole diary ----
+export function replaceAllData(next: Data) {
+  db.replaceAll(next);
+  commit(next);
+}
+
+export function deleteEverything() {
+  const empty: Data = { entries: [], medicines: [], doses: [], tags: data.tags.map(t => ({ ...t })), settings: { ...DEFAULT_SETTINGS, onboarded: true } };
+  replaceAllData(empty);
+}

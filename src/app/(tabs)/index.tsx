@@ -1,0 +1,111 @@
+// Today: log a headache in two taps, or see and end the one that's running. Rate the day in daily mode.
+import { Redirect, router } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { EntryRow, fmtTime, openEntry } from '@/components/entry-row';
+import { Body, Button, Card, Chip, Chips, H2, HEADING_MAX, Muted, Screen, Stats } from '@/components/ui';
+import { dailyRating, dateKey, duration, medicineDays, monthSummary, ongoing } from '@/lib/model';
+import { endAttack, rateDay, recentlyDeleted, undoDelete, updateEntry, useData, useNow } from '@/lib/store';
+import { C, F, SEV, SEV_NAME, SEV_TEXT } from '@/theme';
+
+const headFmt = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+
+export default function Today() {
+  const d = useData();
+  const now = useNow(1000 * 5);
+  if (!d.settings.onboarded) return <Redirect href="/welcome" />;
+
+  const { entries, doses, medicines, settings } = d;
+  const live = ongoing(entries);
+  const date = new Date(now);
+  const y = date.getFullYear(), m = date.getMonth();
+  const month = monthSummary(entries, y, m, now, doses);
+  const todayKey = dateKey(now);
+  const rating = dailyRating(entries, todayKey);
+  const recent = [...entries].sort((a, b) => b.startAt - a.startAt).filter(e => e !== live).slice(0, 5);
+  const limited = medicines.filter(x => !x.hidden && x.limitDays);
+  const deleted = recentlyDeleted(now);
+
+  return (
+    <Screen>
+      <View style={st.top}>
+        <View style={{ flexShrink: 1 }}>
+          <Muted>{headFmt.format(now)}</Muted>
+          <Text style={st.title} accessibilityRole="header" maxFontSizeMultiplier={HEADING_MAX}>Today</Text>
+        </View>
+        <Pressable onPress={() => router.push('/settings')} accessibilityRole="button" accessibilityLabel="Settings" hitSlop={10} style={st.gear}>
+          <SymbolView name="gearshape" tintColor={C.muted} size={24} fallback={<Text style={st.gearText}>Settings</Text>} />
+        </Pressable>
+      </View>
+
+      {deleted && (
+        <Card style={st.undo}>
+          <Body style={{ flexShrink: 1 }}>Entry deleted.</Body>
+          <Pressable onPress={undoDelete} accessibilityRole="button" hitSlop={10}><Text style={st.undoText}>Undo</Text></Pressable>
+        </Card>
+      )}
+
+      {settings.dailyMode && (
+        <Card>
+          <Body style={{ fontWeight: '600' }}>How's today?</Body>
+          <Chips>
+            {[0, 1, 2, 3].map(s => (
+              <Chip key={s} flex label={SEV_NAME[s]} on={rating?.severity === s} bg={SEV[s] === SEV[0] ? C.accent : SEV[s]} color={s === 0 ? C.accentText : SEV_TEXT[s]}
+                onPress={() => rateDay(todayKey, s)} />
+            ))}
+          </Chips>
+        </Card>
+      )}
+
+      {live ? (
+        <Card style={{ gap: 14 }}>
+          <Body style={st.since} maxFontSizeMultiplier={HEADING_MAX}>Headache saved · still going</Body>
+          <Muted>Started {fmtTime(live.startAt)}, {duration(now - live.startAt)} so far. Tap below when it stops.</Muted>
+          <Chips>
+            {[1, 2, 3].map(s => (
+              <Chip key={s} flex label={SEV_NAME[s]} on={live.severity === s} bg={SEV[s]} color={SEV_TEXT[s]} onPress={() => updateEntry(live.id, { severity: s })} />
+            ))}
+          </Chips>
+          <Button label="My headache has stopped" big onPress={() => endAttack(live.id)} hint="Records the end time as now" />
+          <Button label="Add medicine, symptoms or notes" kind="quiet" onPress={() => openEntry(live.id)} />
+        </Card>
+      ) : (
+        <Button label="Log a headache" big onPress={() => router.push('/log')} hint="Then choose how bad it is" />
+      )}
+
+      <H2>This month</H2>
+      <Stats items={[
+        [month.headacheDays, `headache ${month.headacheDays === 1 ? 'day' : 'days'}`],
+        [month.severeDays, `severe ${month.severeDays === 1 ? 'day' : 'days'}`],
+        [month.medicineDays, `medicine ${month.medicineDays === 1 ? 'day' : 'days'}`],
+      ]} />
+      {limited.map(x => {
+        const used = medicineDays(doses, x.id, y, m);
+        return (
+          <Muted key={x.id} accessibilityLabel={`${x.name}: ${used} of your ${x.limitDays} days this month`}>
+            <Text style={{ color: C.text }}>{x.name}</Text>: {used} of the {x.limitDays} days a month you set
+          </Muted>
+        );
+      })}
+
+      {recent.length > 0 && (
+        <>
+          <H2>Recent</H2>
+          <View>{recent.map(e => <EntryRow key={e.id} e={e} now={now} medicine={doses.some(x => x.entryId === e.id)} />)}</View>
+        </>
+      )}
+      {entries.length === 0 && <Muted>Nothing logged yet. When a headache starts, tap the button above; you can add details later.</Muted>}
+    </Screen>
+  );
+}
+
+const st = StyleSheet.create({
+  top: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 },
+  title: { fontFamily: F.serif, fontSize: 32, lineHeight: 40, fontWeight: '600', color: C.text, marginTop: 4 },
+  gear: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  gearText: { fontFamily: F.sans, fontSize: 16, lineHeight: 21, color: C.muted },
+  since: { fontFamily: F.serif, fontSize: 24, lineHeight: 30, fontWeight: '600' },
+  undo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10 },
+  undoText: { fontFamily: F.sans, fontSize: 17, lineHeight: 22, fontWeight: '600', color: C.text, textDecorationLine: 'underline' },
+});

@@ -1,0 +1,59 @@
+// Doctor report: pick a period, add notes for the appointment, share a two-page PDF.
+import { useState } from 'react';
+
+import { notify } from '@/components/confirm';
+import { Button, Chip, Chips, Field, H2, Muted, Screen, Stats, Title } from '@/components/ui';
+import { reportData, reportHtml } from '@/lib/report';
+import { sharePdf } from '@/lib/share';
+import { setSetting, useData, useNow } from '@/lib/store';
+
+const fileDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
+export default function Report() {
+  const d = useData();
+  const now = useNow(60_000);
+  const [busy, setBusy] = useState(false);
+  const months = d.settings.reportMonths;
+  const r = reportData(d, months, now);
+
+  const make = async () => {
+    setBusy(true);
+    try {
+      await sharePdf(reportHtml(d, r, d.settings.reportNotes), `Dimroom report ${fileDate.format(now)}.pdf`);
+    } catch {
+      notify("Couldn't make the report", 'Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Screen>
+      <Title>Report</Title>
+      <Muted>Two pages your doctor can read in a minute: headache days, a calendar, medicine use, and your notes.</Muted>
+
+      {d.entries.length === 0 && (
+        <Muted>Nothing logged yet. The report fills in as you log headaches; you can still make one now to see what your doctor will get.</Muted>
+      )}
+
+      <H2>Period</H2>
+      <Chips>
+        {[1, 3, 6].map(n => <Chip key={n} flex label={n === 1 ? 'Last month' : `Last ${n} months`} on={months === n} onPress={() => setSetting('reportMonths', n)} />)}
+      </Chips>
+
+      <Stats items={[
+        [r.headacheDaysPerMonth, 'headache days a month'],
+        [r.attacks.length, r.attacks.length === 1 ? 'attack' : 'attacks'],
+        [r.medicineDaysPerMonth, 'medicine days a month'],
+      ]} />
+
+      <H2>Notes for the appointment</H2>
+      <Field multiline placeholder="Questions for your doctor, what you've noticed, what you'd like to try" value={d.settings.reportNotes}
+        onChangeText={t => setSetting('reportNotes', t)} />
+
+      <Button label={busy ? 'Making the report…' : 'Create and share PDF'} big onPress={() => { if (!busy) make(); }} />
+      <Muted style={{ textAlign: 'center' }}>Made on this phone. Nothing is uploaded.</Muted>
+    </Screen>
+  );
+}
+

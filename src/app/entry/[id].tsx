@@ -1,0 +1,147 @@
+// An entry: change the times and severity, add medicine, symptoms, possible triggers and notes. Everything saves as you go.
+import { router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { confirm } from '@/components/confirm';
+import { fmtDay } from '@/components/entry-row';
+import { TimeField } from '@/components/time-field';
+import { Body, Button, Card, Chip, Chips, Field, H2, HEADING_MAX, Muted, Screen } from '@/components/ui';
+import { duration, RELIEF_NAME, type Relief } from '@/lib/model';
+import {
+  addDose, endAttack, removeDose, removeEntry, saveMedicine, toggleTag, updateDose, updateEntry, useData, useNow,
+} from '@/lib/store';
+import { C, F, SEV, SEV_NAME, SEV_TEXT } from '@/theme';
+
+export default function EntryScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const d = useData();
+  const now = useNow();
+  const e = d.entries.find(x => x.id === id);
+  const [adding, setAdding] = useState(false);
+  const [newMed, setNewMed] = useState('');
+
+  if (!e) {
+    return (
+      <Screen>
+        <Muted>This entry was deleted.</Muted>
+        <Button label="Close" kind="quiet" onPress={() => router.back()} />
+      </Screen>
+    );
+  }
+
+  const isAttack = e.kind === 'attack';
+  const doses = d.doses.filter(x => x.entryId === e.id).sort((a, b) => a.takenAt - b.takenAt);
+  const meds = d.medicines.filter(m => !m.hidden);
+  const tagsOf = (type: 'symptom' | 'trigger') => d.tags.filter(t => t.type === type && (!t.hidden || e.tags.includes(t.id)));
+  const doseTime = e.endAt === null ? now : e.startAt;
+
+  const del = async () => {
+    if (await confirm('Delete this entry?', 'You can undo this for a few seconds on the Today screen.', 'Delete')) {
+      removeEntry(e.id);
+      router.back();
+    }
+  };
+
+  const addNewMedicine = () => {
+    const name = newMed.trim();
+    if (!name) return;
+    const m = saveMedicine({ name });
+    addDose(m.id, e.id, doseTime);
+    setNewMed('');
+    setAdding(false);
+  };
+
+  return (
+    <Screen edges={['left', 'right', 'bottom']}>
+      <View style={st.top}>
+        <Text style={st.title} accessibilityRole="header" maxFontSizeMultiplier={HEADING_MAX}>{isAttack ? 'Headache' : `Daily rating, ${fmtDay(e.startAt)}`}</Text>
+        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Done" hitSlop={10} style={st.done}>
+          <Text style={st.doneText}>Done</Text>
+        </Pressable>
+      </View>
+
+      {isAttack && (
+        <Card>
+          <TimeField label="Started" value={e.startAt} max={e.endAt ?? now} onChange={ms => updateEntry(e.id, { startAt: ms })} />
+          {e.endAt === null ? (
+            <>
+              <Muted>Still going · {duration(now - e.startAt)} so far</Muted>
+              <Button label="It stopped just now" onPress={() => endAttack(e.id)} />
+            </>
+          ) : (
+            <>
+              <TimeField label="Ended" value={e.endAt} min={e.startAt} max={Math.max(now, e.endAt)} onChange={ms => updateEntry(e.id, { endAt: Math.max(ms, e.startAt) })} />
+              <Muted>Lasted {duration(e.endAt - e.startAt)}</Muted>
+              <Pressable onPress={() => updateEntry(e.id, { endAt: null })} accessibilityRole="button" hitSlop={8}>
+                <Text style={st.link}>It hasn't stopped yet</Text>
+              </Pressable>
+            </>
+          )}
+        </Card>
+      )}
+
+      <H2>{isAttack ? 'How bad, at worst' : 'How was the day'}</H2>
+      <Chips>
+        {(isAttack ? [1, 2, 3] : [0, 1, 2, 3]).map(s => (
+          <Chip key={s} flex label={SEV_NAME[s]} on={e.severity === s} bg={SEV[s]} color={SEV_TEXT[s]} onPress={() => updateEntry(e.id, { severity: s })} />
+        ))}
+      </Chips>
+
+      <H2>Medicine taken</H2>
+      {doses.map(x => {
+        const med = d.medicines.find(m => m.id === x.medicineId);
+        return (
+          <Card key={x.id}>
+            <View style={st.doseHead}>
+              <Body style={{ fontWeight: '600', flexShrink: 1 }}>{med?.name ?? 'Medicine'}</Body>
+              <Pressable onPress={() => removeDose(x.id)} accessibilityRole="button" accessibilityLabel={`Remove ${med?.name ?? 'medicine'}`} hitSlop={8}>
+                <Text style={st.link}>Remove</Text>
+              </Pressable>
+            </View>
+            <TimeField label="Taken" value={x.takenAt} max={Math.max(now, x.takenAt)} onChange={ms => updateDose(x.id, { takenAt: ms })} />
+            <Chips>
+              {(['good', 'partial', 'none'] as Relief[]).map(r => (
+                <Chip key={r} flex label={RELIEF_NAME[r!]} on={x.relief === r} onPress={() => updateDose(x.id, { relief: x.relief === r ? null : r })} />
+              ))}
+            </Chips>
+          </Card>
+        );
+      })}
+      {adding ? (
+        <Card>
+          {meds.length > 0 && (
+            <Chips>
+              {meds.map(m => <Chip key={m.id} label={m.name} on={false} onPress={() => { addDose(m.id, e.id, doseTime); setAdding(false); }} />)}
+            </Chips>
+          )}
+          <Field placeholder={meds.length ? 'Or a new medicine' : 'Medicine name, e.g. Ibuprofen'} value={newMed} onChangeText={setNewMed}
+            onSubmitEditing={addNewMedicine} returnKeyType="done" autoFocus={meds.length === 0} />
+          {newMed.trim() ? <Button label={`Add ${newMed.trim()}`} onPress={addNewMedicine} /> : <Button label="Cancel" kind="quiet" onPress={() => setAdding(false)} />}
+        </Card>
+      ) : (
+        <Button label={doses.length ? 'Add another medicine' : 'Add medicine taken'} kind="quiet" onPress={() => setAdding(true)} />
+      )}
+
+      <H2>Symptoms</H2>
+      <Chips>{tagsOf('symptom').map(t => <Chip key={t.id} label={t.label} on={e.tags.includes(t.id)} onPress={() => toggleTag(e.id, t.id)} />)}</Chips>
+
+      <H2>Possible triggers</H2>
+      <Chips>{tagsOf('trigger').map(t => <Chip key={t.id} label={t.label} on={e.tags.includes(t.id)} onPress={() => toggleTag(e.id, t.id)} />)}</Chips>
+
+      <H2>Notes</H2>
+      <Field multiline placeholder="Anything you want to remember" value={e.notes} onChangeText={notes => updateEntry(e.id, { notes })} />
+
+      <View style={{ marginTop: 12 }}><Button label="Delete entry" kind="danger" onPress={del} /></View>
+    </Screen>
+  );
+}
+
+const st = StyleSheet.create({
+  top: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingTop: 12 },
+  title: { fontFamily: F.serif, fontSize: 26, lineHeight: 32, fontWeight: '600', color: C.text, flexShrink: 1 },
+  done: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 4, flexShrink: 0 },
+  doneText: { fontFamily: F.sans, fontSize: 17, lineHeight: 22, fontWeight: '600', color: C.text },
+  link: { fontFamily: F.sans, fontSize: 16, lineHeight: 21, color: C.muted, textDecorationLine: 'underline', paddingVertical: 6 },
+  doseHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
+});
