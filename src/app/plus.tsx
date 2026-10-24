@@ -4,7 +4,7 @@ import { Linking, StyleSheet, Text, View } from 'react-native';
 
 import { notify } from '@/components/confirm';
 import { Body, Button, Card, Muted, Screen, Title } from '@/components/ui';
-import { PERIOD } from '@/lib/plus-common';
+import { PERIOD, SITE } from '@/lib/plus-common';
 import { buyPlus, loadOffers, manageSubscription, restorePlus, usePlus } from '@/lib/plus';
 import { C, F } from '@/theme';
 
@@ -74,6 +74,7 @@ export default function Plus() {
       <Button label="Restore purchases" kind="quiet" onPress={restore} />
       <View style={st.links}>
         <Text style={st.link} accessibilityRole="link" onPress={() => Linking.openURL(TERMS)}>Terms of Use</Text>
+        <Text style={st.link} accessibilityRole="link" onPress={() => Linking.openURL(SITE + 'privacy.html')}>Privacy Policy</Text>
       </View>
     </Screen>
   );

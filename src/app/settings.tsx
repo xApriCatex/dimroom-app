@@ -1,5 +1,7 @@
 // Settings: modes, lists, getting data out and back in, and deleting it.
+import Constants from 'expo-constants';
 import { router } from 'expo-router';
+import { Linking } from 'react-native';
 
 import { confirm, notify } from '@/components/confirm';
 import { Group, H2, Muted, Row, Screen, SwitchRow } from '@/components/ui';
@@ -8,6 +10,7 @@ import { toCsv } from '@/lib/csv';
 import { dateKey } from '@/lib/model';
 import { pickText, shareText } from '@/lib/share';
 import { usePlus } from '@/lib/plus';
+import { SITE } from '@/lib/plus-common';
 import { deleteEverything, getData, replaceAllData, setSetting, useData } from '@/lib/store';
 
 export default function Settings() {
@@ -65,7 +68,11 @@ export default function Settings() {
 
       <H2>About</H2>
       <Muted>Dimroom is a diary. It records what you enter and lays it out clearly; it doesn't diagnose anything or give medical advice. Talk to your doctor about your treatment.</Muted>
-      <Muted>Version 0.1 (test build)</Muted>
+      <Group>
+        <Row label="Help and contact" onPress={() => Linking.openURL(SITE)} />
+        <Row label="Privacy policy" onPress={() => Linking.openURL(SITE + 'privacy.html')} />
+      </Group>
+      <Muted>Version {Constants.expoConfig?.version}</Muted>
     </Screen>
   );
 }
