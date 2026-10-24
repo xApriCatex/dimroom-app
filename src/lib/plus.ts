@@ -20,4 +20,4 @@ export async function startPlus() {}
 export async function loadOffers() {}
 export async function buyPlus(_sku: string) {}
 export async function restorePlus() { return true; }
-export function manageSubscription() {}
+export async function manageSubscription() {}

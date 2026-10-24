@@ -97,6 +97,13 @@ export async function restorePlus() {
   return state.status === 'plus';
 }
 
-export function manageSubscription() {
-  Linking.openURL('https://apps.apple.com/account/subscriptions').catch(() => {});
+/** Apple's own manage sheet inside the app (it also lists TestFlight subscriptions); the web page is the fallback. */
+export async function manageSubscription() {
+  try {
+    if (!iap) throw new Error('no store');
+    await iap.showManageSubscriptionsIOS();
+  } catch {
+    Linking.openURL('https://apps.apple.com/account/subscriptions').catch(() => {});
+  }
+  await refreshPlus();
 }
