@@ -3,7 +3,9 @@ import { type Data, RELIEF_NAME } from './model';
 
 const SEV = ['None', 'Mild', 'Moderate', 'Severe'];
 const cell = (v: unknown) => {
-  const s = v === null || v === undefined ? '' : String(v);
+  let s = v === null || v === undefined ? '' : String(v);
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; // a note starting with = or + would run as a formula in Excel
+
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 const iso = (ms: number | null) => {
