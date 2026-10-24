@@ -51,6 +51,7 @@ export default function Today() {
       {settings.dailyMode && plus && (
         <Card>
           <Body style={{ fontWeight: '600' }}>How's today?</Body>
+          <Muted>For the day as a whole, like a background headache. For one attack, use Log a headache.</Muted>
           <Chips>
             {[0, 1, 2, 3].map(s => (
               <Chip key={s} flex label={SEV_NAME[s]} on={rating?.severity === s} bg={SEV[s] === SEV[0] ? C.accent : SEV[s]} color={s === 0 ? C.accentText : SEV_TEXT[s]}
