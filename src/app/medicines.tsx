@@ -3,10 +3,12 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { Button, Card, Field, Muted, Screen, SwitchRow } from '@/components/ui';
+import { usePlus } from '@/lib/plus';
 import { saveMedicine, useData } from '@/lib/store';
 
 export default function Medicines() {
   const { medicines } = useData();
+  const plus = usePlus().has;
   const [name, setName] = useState('');
   const add = () => {
     if (!name.trim()) return;
@@ -16,7 +18,7 @@ export default function Medicines() {
 
   return (
     <Screen edges={['left', 'right', 'bottom']}>
-      <Muted>Add the medicines you take for headaches. If your doctor gave you a limit (for example "no more than 10 days a month"), enter it and Dimroom will show how many days you've used this month.</Muted>
+      <Muted>Add the medicines you take for headaches. If your doctor gave you a limit (for example "no more than 10 days a month"), enter it and Dimroom will show how many days you've used this month.{plus ? '' : ' The count on Today is part of Plus.'}</Muted>
       {medicines.map(m => (
         <Card key={m.id}>
           <Field value={m.name} onChangeText={t => saveMedicine({ ...m, name: t })} accessibilityLabel="Medicine name" />

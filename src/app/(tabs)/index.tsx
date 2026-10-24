@@ -6,6 +6,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { EntryRow, fmtTime, openEntry } from '@/components/entry-row';
 import { Body, Button, Card, Chip, Chips, H2, HEADING_MAX, Muted, Screen, Stats } from '@/components/ui';
 import { dailyRating, dateKey, duration, medicineDays, monthSummary, ongoing } from '@/lib/model';
+import { usePlus } from '@/lib/plus';
 import { endAttack, rateDay, recentlyDeleted, undoDelete, updateEntry, useData, useNow } from '@/lib/store';
 import { C, F, SEV, SEV_NAME, SEV_TEXT } from '@/theme';
 
@@ -14,6 +15,7 @@ const headFmt = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeri
 export default function Today() {
   const d = useData();
   const now = useNow(1000 * 5);
+  const plus = usePlus().has;
   if (!d.settings.onboarded) return <Redirect href="/welcome" />;
 
   const { entries, doses, medicines, settings } = d;
@@ -24,7 +26,7 @@ export default function Today() {
   const todayKey = dateKey(now);
   const rating = dailyRating(entries, todayKey);
   const recent = [...entries].sort((a, b) => b.startAt - a.startAt).filter(e => e !== live).slice(0, 5);
-  const limited = medicines.filter(x => !x.hidden && x.limitDays);
+  const limited = plus ? medicines.filter(x => !x.hidden && x.limitDays) : [];
   const deleted = recentlyDeleted(now);
 
   return (
@@ -46,7 +48,7 @@ export default function Today() {
         </Card>
       )}
 
-      {settings.dailyMode && (
+      {settings.dailyMode && plus && (
         <Card>
           <Body style={{ fontWeight: '600' }}>How's today?</Body>
           <Chips>

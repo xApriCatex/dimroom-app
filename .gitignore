@@ -42,3 +42,5 @@ example
 /ios
 /android
 phone-qr.png
+
+.secrets/

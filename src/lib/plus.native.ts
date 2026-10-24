@@ -1,0 +1,102 @@
+// Dimroom Plus on the phone: Apple's own purchase sheet (StoreKit 2), checked on the phone. No account, nothing sent to us.
+// In Expo Go the purchase module is missing, so everything stays unlocked there.
+import type * as IAP from 'expo-iap';
+import { Linking } from 'react-native';
+import { useSyncExternalStore } from 'react';
+
+import { type PlusState, SKUS } from './plus-common';
+
+export { SKUS, type PlusState } from './plus-common';
+
+let iap: typeof IAP | null = null;
+try {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  iap = require('expo-iap');
+} catch {}
+
+let state: PlusState = { status: iap ? 'checking' : 'open', offers: [], busy: false, error: null };
+const listeners = new Set<() => void>();
+
+function set(next: Partial<PlusState>) {
+  state = { ...state, ...next };
+  listeners.forEach(l => l());
+}
+
+function subscribe(l: () => void) {
+  listeners.add(l);
+  return () => listeners.delete(l);
+}
+
+export function usePlus() {
+  const s = useSyncExternalStore(subscribe, () => state, () => state);
+  return { ...s, has: s.status === 'plus' || s.status === 'open' };
+}
+
+/** Asks StoreKit whether a Plus subscription is active. Works offline from the phone's own copy. */
+export async function refreshPlus() {
+  if (!iap) return;
+  try {
+    const subs = await iap.getActiveSubscriptions(SKUS);
+    set({ status: subs.some(s => s.isActive && SKUS.includes(s.productId)) ? 'plus' : 'free' });
+  } catch {
+    if (state.status === 'checking') set({ status: 'free' });
+  }
+}
+
+let started = false;
+
+export async function startPlus() {
+  if (!iap || started) return;
+  started = true;
+  const kit = iap;
+  kit.purchaseUpdatedListener(async p => {
+    if (!SKUS.includes(p.productId)) return;
+    try { await kit.finishTransaction({ purchase: p, isConsumable: false }); } catch {}
+    await refreshPlus();
+    set({ busy: false, error: null });
+  });
+  kit.purchaseErrorListener(e => set({ busy: false, error: e.code === kit.ErrorCode.UserCancelled ? null : e.message }));
+  try {
+    await kit.initConnection();
+  } catch {
+    set({ status: 'free' });
+    return;
+  }
+  await refreshPlus();
+  await loadOffers();
+}
+
+export async function loadOffers() {
+  if (!iap) return;
+  try {
+    const found = ((await iap.fetchProducts({ skus: SKUS, type: 'subs' })) ?? []) as { id: string; displayPrice: string }[];
+    set({ offers: SKUS.flatMap(id => found.filter(p => p.id === id).map(p => ({ id, price: p.displayPrice }))), error: null });
+  } catch {
+    set({ error: "Couldn't reach the App Store. Check your connection and try again." });
+  }
+}
+
+export async function buyPlus(sku: string) {
+  if (!iap || state.busy) return;
+  set({ busy: true, error: null });
+  try {
+    await iap.requestPurchase({ request: { apple: { sku } }, type: 'subs' });
+  } catch {
+    // Failures and cancels also arrive through purchaseErrorListener; this only clears the spinner.
+    set({ busy: false });
+  }
+}
+
+/** Restore purchases: asks Apple to sync, then checks again. Returns whether Plus is now on. */
+export async function restorePlus() {
+  if (!iap) return true;
+  set({ busy: true, error: null });
+  try { await iap.restorePurchases(); } catch {}
+  await refreshPlus();
+  set({ busy: false });
+  return state.status === 'plus';
+}
+
+export function manageSubscription() {
+  Linking.openURL('https://apps.apple.com/account/subscriptions').catch(() => {});
+}

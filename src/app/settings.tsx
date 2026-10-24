@@ -7,11 +7,13 @@ import { fromBackup, toBackup } from '@/lib/backup';
 import { toCsv } from '@/lib/csv';
 import { dateKey } from '@/lib/model';
 import { pickText, shareText } from '@/lib/share';
+import { usePlus } from '@/lib/plus';
 import { deleteEverything, getData, replaceAllData, setSetting, useData } from '@/lib/store';
 
 export default function Settings() {
   const d = useData();
   const n = d.entries.length;
+  const plus = usePlus();
 
   const restore = async () => {
     const text = await pickText();
@@ -34,8 +36,15 @@ export default function Settings() {
 
   return (
     <Screen edges={['left', 'right', 'bottom']}>
+      {plus.status !== 'open' && (
+        <Group>
+          <Row label="Dimroom Plus" value={plus.status === 'plus' ? 'On ›' : undefined} onPress={() => router.push('/plus')} />
+        </Group>
+      )}
+
       <Group>
-        <SwitchRow label="Daily mode" hint="Rate each day in one tap, for headaches that don't start and stop." value={d.settings.dailyMode} onChange={v => setSetting('dailyMode', v)} />
+        <SwitchRow label="Daily mode" hint={`Rate each day in one tap, for headaches that don't start and stop.${plus.has ? '' : ' Part of Plus.'}`}
+          value={d.settings.dailyMode && plus.has} onChange={v => (v && !plus.has ? router.push('/plus') : setSetting('dailyMode', v))} />
         <SwitchRow label="Vibration on tap" value={d.settings.haptics} onChange={v => setSetting('haptics', v)} />
       </Group>
 

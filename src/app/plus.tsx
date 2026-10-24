@@ -1,0 +1,85 @@
+// Dimroom Plus: what it adds, the two plans with Apple's prices, restore, and the small print Apple asks for.
+import { router } from 'expo-router';
+import { Linking, StyleSheet, Text, View } from 'react-native';
+
+import { notify } from '@/components/confirm';
+import { Body, Button, Card, Muted, Screen, Title } from '@/components/ui';
+import { PERIOD } from '@/lib/plus-common';
+import { buyPlus, loadOffers, manageSubscription, restorePlus, usePlus } from '@/lib/plus';
+import { C, F } from '@/theme';
+
+const TERMS = 'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/';
+
+const FEATURES: [string, string][] = [
+  ['Doctor report', 'A two-page PDF of your headache days, calendar, medicines and notes.'],
+  ['Daily mode', "Rate each day in one tap, for headaches that don't start and stop."],
+  ['Medicine limits', "See how many of your doctor's days a month you've used."],
+];
+
+export default function Plus() {
+  const p = usePlus();
+
+  const restore = async () => {
+    if (await restorePlus()) notify('Plus is on', 'Your subscription has been restored.');
+    else notify('Nothing to restore', 'No Dimroom Plus subscription was found for this Apple Account.');
+  };
+
+  if (p.status === 'plus' || p.status === 'open') {
+    return (
+      <Screen>
+        <Title>Dimroom Plus</Title>
+        <Body>{p.status === 'plus' ? 'Plus is on. Thank you for supporting Dimroom.' : 'Everything is unlocked in this preview.'}</Body>
+        {FEATURES.map(([name]) => <Muted key={name}>✓ {name}</Muted>)}
+        {p.status === 'plus' && <Button label="Manage subscription" kind="quiet" onPress={manageSubscription} />}
+        <Button label="Done" onPress={() => router.back()} />
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen>
+      <Title>Dimroom Plus</Title>
+      <View style={{ gap: 12 }}>
+        {FEATURES.map(([name, what]) => (
+          <View key={name} style={{ gap: 2 }}>
+            <Body style={{ fontWeight: '600' }}>{name}</Body>
+            <Muted>{what}</Muted>
+          </View>
+        ))}
+      </View>
+      <Card>
+        <Body>Logging, your history, the calendar and spreadsheet export stay free, always.</Body>
+      </Card>
+
+      {p.offers.length > 0 ? (
+        p.offers.map((o, i) => (
+          <Button key={o.id} big={i === 0} kind={i === 0 ? 'primary' : 'quiet'} label={`${o.price} ${PERIOD[o.id]}`}
+            hint={`Subscribe to Dimroom Plus for ${o.price} ${PERIOD[o.id]}`} onPress={() => buyPlus(o.id)} />
+        ))
+      ) : p.error ? null : (
+        <Muted style={{ textAlign: 'center' }}>Getting prices from the App Store…</Muted>
+      )}
+      {p.busy && <Muted style={{ textAlign: 'center' }}>Waiting for the App Store…</Muted>}
+      {p.error && (
+        <>
+          <Muted style={{ textAlign: 'center', color: C.danger }}>{p.error}</Muted>
+          <Button label="Try again" kind="quiet" onPress={loadOffers} />
+        </>
+      )}
+
+      <Muted>
+        Plus renews automatically at the price shown until you cancel. Payment is charged to your Apple Account when you confirm. Cancel any time
+        in your Apple Account settings, at least 24 hours before the end of the current period.
+      </Muted>
+      <Button label="Restore purchases" kind="quiet" onPress={restore} />
+      <View style={st.links}>
+        <Text style={st.link} accessibilityRole="link" onPress={() => Linking.openURL(TERMS)}>Terms of Use</Text>
+      </View>
+    </Screen>
+  );
+}
+
+const st = StyleSheet.create({
+  links: { flexDirection: 'row', justifyContent: 'center', gap: 24 },
+  link: { fontFamily: F.sans, fontSize: 15, lineHeight: 21, color: C.muted, textDecorationLine: 'underline', paddingVertical: 10 },
+});

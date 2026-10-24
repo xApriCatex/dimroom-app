@@ -1,6 +1,8 @@
 import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
 
+import { startPlus } from '@/lib/plus';
 import { C, F } from '@/theme';
 
 const theme = { ...DarkTheme, colors: { ...DarkTheme.colors, background: C.bg, card: C.bg, text: C.text, border: C.line, primary: C.text } };
@@ -8,6 +10,7 @@ const pushed = { headerShown: true, headerStyle: { backgroundColor: C.bg }, head
   headerTitleStyle: { fontFamily: F.serif, fontWeight: '600' as const }, headerBackButtonDisplayMode: 'minimal' as const };
 
 export default function RootLayout() {
+  useEffect(() => { startPlus(); }, []);
   return (
     <ThemeProvider value={theme}>
       <StatusBar style="light" />
@@ -19,6 +22,7 @@ export default function RootLayout() {
             contentStyle: { backgroundColor: C.card } }}
         />
         <Stack.Screen name="entry/[id]" options={{ presentation: 'modal', contentStyle: { backgroundColor: C.bg } }} />
+        <Stack.Screen name="plus" options={{ presentation: 'modal', contentStyle: { backgroundColor: C.bg } }} />
         <Stack.Screen name="welcome" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
         <Stack.Screen name="settings" options={{ ...pushed, title: 'Settings' }} />
         <Stack.Screen name="medicines" options={{ ...pushed, title: 'Medicines' }} />

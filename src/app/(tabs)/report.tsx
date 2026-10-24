@@ -1,8 +1,10 @@
 // Doctor report: pick a period, add notes for the appointment, share a two-page PDF.
+import { router } from 'expo-router';
 import { useState } from 'react';
 
 import { notify } from '@/components/confirm';
 import { Button, Chip, Chips, Field, H2, Muted, Screen, Stats, Title } from '@/components/ui';
+import { usePlus } from '@/lib/plus';
 import { reportData, reportHtml } from '@/lib/report';
 import { sharePdf } from '@/lib/share';
 import { setSetting, useData, useNow } from '@/lib/store';
@@ -13,6 +15,7 @@ export default function Report() {
   const d = useData();
   const now = useNow(60_000);
   const [busy, setBusy] = useState(false);
+  const plus = usePlus().has;
   const months = d.settings.reportMonths;
   const r = reportData(d, months, now);
 
@@ -51,7 +54,11 @@ export default function Report() {
       <Field multiline placeholder="Questions for your doctor, what you've noticed, what you'd like to try" value={d.settings.reportNotes}
         onChangeText={t => setSetting('reportNotes', t)} />
 
-      <Button label={busy ? 'Making the report…' : 'Create and share PDF'} big onPress={() => { if (!busy) make(); }} />
+      {plus ? (
+        <Button label={busy ? 'Making the report…' : 'Create and share PDF'} big onPress={() => { if (!busy) make(); }} />
+      ) : (
+        <Button label="Get Plus to create the PDF" big onPress={() => router.push('/plus')} />
+      )}
       <Muted style={{ textAlign: 'center' }}>Made on this phone. Nothing is uploaded.</Muted>
     </Screen>
   );
