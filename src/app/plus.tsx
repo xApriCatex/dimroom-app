@@ -20,7 +20,9 @@ export default function Plus() {
   const p = usePlus();
 
   const restore = async () => {
-    if (await restorePlus()) notify('Plus is on', 'Your subscription has been restored.');
+    const r = await restorePlus();
+    if (r === 'plus') notify('Plus is on', 'Your subscription has been restored.');
+    else if (r === 'failed') notify('Could not reach the App Store', 'Check your connection, then tap Restore purchases again.');
     else notify('Nothing to restore', 'No Dimroom Plus subscription was found for this Apple Account.');
   };
 

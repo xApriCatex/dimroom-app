@@ -19,5 +19,5 @@ export async function refreshPlus() {}
 export async function startPlus() {}
 export async function loadOffers() {}
 export async function buyPlus(_sku: string) {}
-export async function restorePlus() { return true; }
+export async function restorePlus(): Promise<'plus' | 'none' | 'failed'> { return 'plus'; }
 export async function manageSubscription() {}

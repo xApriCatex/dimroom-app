@@ -26,7 +26,7 @@ export function tap() {
 export function Screen({ children, edges = ['top', 'left', 'right'] }: { children: ReactNode; edges?: ('top' | 'left' | 'right' | 'bottom')[] }) {
   return (
     <SafeAreaView style={st.screen} edges={edges}>
-      <ScrollView contentContainerStyle={st.scroll} keyboardShouldPersistTaps="handled">{children}</ScrollView>
+      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={st.scroll} keyboardShouldPersistTaps="handled">{children}</ScrollView>
     </SafeAreaView>
   );
 }

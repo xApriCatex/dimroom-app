@@ -96,14 +96,16 @@ export async function buyPlus(sku: string) {
   }
 }
 
-/** Restore purchases: asks Apple to sync, then checks again. Returns whether Plus is now on. */
-export async function restorePlus() {
-  if (!iap) return true;
+/** Restore purchases: asks Apple to sync, then checks again. A failed sync is reported as failed, never as
+ *  "nothing to restore" (APP-CHECKLIST rule 9), unless the check afterwards finds Plus on anyway. */
+export async function restorePlus(): Promise<'plus' | 'none' | 'failed'> {
+  if (!iap) return 'plus';
   set({ busy: true, error: null });
-  try { await iap.restorePurchases(); } catch {}
+  let failed = false;
+  try { await iap.restorePurchases(); } catch { failed = true; }
   await refreshPlus();
   set({ busy: false });
-  return state.status === 'plus';
+  return state.status === 'plus' ? 'plus' : failed ? 'failed' : 'none';
 }
 
 /** Apple's own manage sheet inside the app (it also lists TestFlight subscriptions); the web page is the fallback. */
