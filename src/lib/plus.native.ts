@@ -33,13 +33,16 @@ export function usePlus() {
 }
 
 /** Asks StoreKit whether a Plus subscription is active. Works offline from the phone's own copy. */
-export async function refreshPlus() {
-  if (!iap) return;
+/** Asks Apple which subscriptions are active. Returns whether the check itself worked. */
+export async function refreshPlus(): Promise<boolean> {
+  if (!iap) return false;
   try {
     const subs = await iap.getActiveSubscriptions(SKUS);
     set({ status: subs.some(s => s.isActive && SKUS.includes(s.productId)) ? 'plus' : 'free' });
+    return true;
   } catch {
     if (state.status === 'checking') set({ status: 'free' });
+    return false;
   }
 }
 
@@ -96,16 +99,19 @@ export async function buyPlus(sku: string) {
   }
 }
 
-/** Restore purchases: asks Apple to sync, then checks again. A failed sync is reported as failed, never as
- *  "nothing to restore" (APP-CHECKLIST rule 9), unless the check afterwards finds Plus on anyway. */
+/** Restore purchases: asks Apple to sync, then checks again. A failed sync or check is reported as failed, never as
+ *  "nothing to restore" (APP-CHECKLIST rule 9); a working check that finds Plus wins either way. */
 export async function restorePlus(): Promise<'plus' | 'none' | 'failed'> {
   if (!iap) return 'plus';
   set({ busy: true, error: null });
-  let failed = false;
-  try { await iap.restorePurchases(); } catch { failed = true; }
-  await refreshPlus();
+  let synced = true;
+  try { await iap.restorePurchases(); } catch { synced = false; }
+  const checked = await refreshPlus();
   set({ busy: false });
-  return state.status === 'plus' ? 'plus' : failed ? 'failed' : 'none';
+  // "Nothing to restore" only when Apple both synced and answered with no subscription.
+  if (!checked) return 'failed';
+  if (state.status === 'plus') return 'plus';
+  return synced ? 'none' : 'failed';
 }
 
 /** Apple's own manage sheet inside the app (it also lists TestFlight subscriptions); the web page is the fallback. */
