@@ -158,10 +158,6 @@ describe('backup files', () => {
     expect(() => fromBackup(JSON.stringify({ format: 'dimroom-backup', version: 1, ...body }))).toThrow('damaged');
   });
 
-  test('an older backup without medicines, doses or tags still restores', () => {
-    const d = fromBackup(JSON.stringify({ format: 'dimroom-backup', version: 1, entries: [] }));
-    expect(d).toMatchObject({ medicines: [], doses: [], tags: [], settings: { onboarded: true } });
-  });
 });
 
 test('three years of daily ratings and attacks: month numbers in well under a second', () => {

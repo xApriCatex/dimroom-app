@@ -1,7 +1,7 @@
 // Dimroom Plus on the phone: Apple's own purchase sheet (StoreKit 2), checked on the phone. No account, nothing sent to us.
 // In Expo Go the purchase module is missing, so everything stays unlocked there.
 import type * as IAP from 'expo-iap';
-import { Linking } from 'react-native';
+import { AppState, Linking } from 'react-native';
 import { useSyncExternalStore } from 'react';
 
 import { type PlusState, SKUS } from './plus-common';
@@ -44,22 +44,30 @@ export async function refreshPlus() {
 }
 
 let started = false;
+let listening = false;
 
 export async function startPlus() {
   if (!iap || started) return;
   started = true;
   const kit = iap;
-  kit.purchaseUpdatedListener(async p => {
-    if (!SKUS.includes(p.productId)) return;
-    try { await kit.finishTransaction({ purchase: p, isConsumable: false }); } catch {}
-    await refreshPlus();
-    set({ busy: false, error: null });
-  });
-  kit.purchaseErrorListener(e => set({ busy: false, error: e.code === kit.ErrorCode.UserCancelled ? null : e.message }));
+  if (!listening) {
+    listening = true;
+    // A subscription can end, renew or be refunded while the app sits open: check again whenever it comes back, and hourly.
+    AppState.addEventListener('change', s => { if (s === 'active') refreshPlus(); });
+    setInterval(refreshPlus, 3_600_000);
+    kit.purchaseUpdatedListener(async p => {
+      if (!SKUS.includes(p.productId)) return;
+      try { await kit.finishTransaction({ purchase: p, isConsumable: false }); } catch {}
+      await refreshPlus();
+      set({ busy: false, error: null });
+    });
+    kit.purchaseErrorListener(e => set({ busy: false, error: e.code === kit.ErrorCode.UserCancelled ? null : e.message }));
+  }
   try {
     await kit.initConnection();
   } catch {
-    set({ status: 'free' });
+    started = false; // so Try again can connect later
+    set({ status: state.status === 'checking' ? 'free' : state.status, error: "Couldn't reach the App Store. Check your connection and try again." });
     return;
   }
   await refreshPlus();
@@ -68,6 +76,7 @@ export async function startPlus() {
 
 export async function loadOffers() {
   if (!iap) return;
+  if (!started) return startPlus();
   try {
     const found = ((await iap.fetchProducts({ skus: SKUS, type: 'subs' })) ?? []) as { id: string; displayPrice: string }[];
     set({ offers: SKUS.flatMap(id => found.filter(p => p.id === id).map(p => ({ id, price: p.displayPrice }))), error: null });

@@ -21,7 +21,7 @@ export function reportData(d: Data, months: number, now: number): ReportData {
   const fromDate = new Date(end.getFullYear(), end.getMonth() - months, end.getDate() + 1);
   const from = fromDate.getTime(), to = now;
   const monthCount = (end.getFullYear() - fromDate.getFullYear()) * 12 + end.getMonth() - fromDate.getMonth() + 1;
-  const days = Math.max(1, Math.round((to - from) / 86_400_000));
+  const days = Math.round((new Date(end.getFullYear(), end.getMonth(), end.getDate()).getTime() - from) / 86_400_000) + 1; // whole dates, so the time of day doesn't change it
   const perMonth = (n: number) => +(n / (days / 30.44)).toFixed(1);
   const inKey = (k: string) => k >= dateKey(from) && k <= dateKey(to);
   const sev = daySeverities(d.entries, now);
@@ -79,7 +79,7 @@ export function reportData(d: Data, months: number, now: number): ReportData {
     from, to, days,
     headacheDaysPerMonth: perMonth(hd.length), severeDaysPerMonth: perMonth(hd.filter(([, s]) => s === 3).length),
     medicineDaysPerMonth: perMonth(medDays.size), attacks,
-    medianHours: lens.length ? Math.round(lens[Math.floor(lens.length / 2)]) : null,
+    medianHours: lens.length ? Math.round((lens[Math.floor((lens.length - 1) / 2)] + lens[Math.floor(lens.length / 2)]) / 2) : null,
     months: monthsOut, medicines, symptoms: count('symptom'), triggers: count('trigger'), calendar, severity: sev,
   };
 }
@@ -114,13 +114,13 @@ export function reportHtml(d: Data, r: ReportData, notes: string): string {
   }).join('');
   const list = (items: [string, number][]) => items.map(([k, n]) => `<tr><td>${esc(k)}</td><td class="r">${n} of ${r.attacks.length} attacks</td></tr>`).join('') || '<tr><td>None recorded</td></tr>';
   const head = `<div class="hd"><h1>Headache diary summary</h1><p>${period}</p></div>`;
-  const foot = (p: number) => `<div class="ft"><span>Recorded by the patient in Dimroom. A diary, not a diagnosis.</span><span>Page ${p} of 2</span></div>`;
+  const foot = (p: number) => `<div class="ft"><span>Recorded by the patient in Dimroom. A diary, not a diagnosis.</span><span>Part ${p} of 2</span></div>`;
 
   return `<!doctype html><html><head><meta charset="utf-8"><style>
 @page { size: A4; margin: 0; }
 * { box-sizing: border-box; }
 body { margin: 0; font: 9pt/1.35 -apple-system, Helvetica, Arial, sans-serif; color: #1d1f22; }
-.page { width: 595pt; height: 842pt; padding: 40pt 42pt 30pt; position: relative; page-break-after: always; overflow: hidden; }
+.page { width: 595pt; min-height: 842pt; padding: 40pt 42pt 50pt; position: relative; page-break-after: always; }
 .page:last-child { page-break-after: auto; }
 .hd { border-bottom: 1pt solid #1d1f22; padding-bottom: 8pt; margin-bottom: 14pt; }
 h1 { font-size: 17pt; margin: 0 0 3pt; } .hd p { margin: 0; color: #62666d; }

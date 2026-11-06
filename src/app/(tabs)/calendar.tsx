@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { EntryRow, openEntry } from '@/components/entry-row';
 import { Button, Chip, Chips, H2, HEADING_MAX, Muted, Screen, tap, Title } from '@/components/ui';
 import { dailyRating, dateKey, daySeverities, entriesOn, monthGrid, monthSummary, noonOf } from '@/lib/model';
+import { usePlus } from '@/lib/plus';
 import { rateDay, startAttack, useData, useNow } from '@/lib/store';
 import { C, F, SEV, SEV_NAME, SEV_TEXT } from '@/theme';
 
@@ -14,6 +15,7 @@ const WEEK = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
 export default function Calendar() {
   const { entries, doses, settings } = useData();
+  const plus = usePlus();
   const now = useNow();
   const today = dateKey(now);
   const [ym, setYm] = useState(() => { const d = new Date(now); return { y: d.getFullYear(), m: d.getMonth() }; });
@@ -74,7 +76,7 @@ export default function Calendar() {
       </View>
 
       <H2>{dayFmt.format(new Date(py, pm - 1, pd))}</H2>
-      {settings.dailyMode && picked <= today && (
+      {settings.dailyMode && picked <= today && (plus.has || dailyRating(entries, picked)) && (
         <Chips>
           {[0, 1, 2, 3].map(s => (
             <Chip key={s} flex label={SEV_NAME[s]} on={dailyRating(entries, picked)?.severity === s} bg={s ? SEV[s] : C.accent} color={s ? SEV_TEXT[s] : C.accentText}

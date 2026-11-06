@@ -16,11 +16,12 @@ function commit(next: Partial<Data>) {
 }
 
 // First run: the starter lists of symptoms and possible triggers.
+const starterTags = (): Tag[] => [
+  ...SEED_SYMPTOMS.map((label, i) => ({ id: newId() + i, type: 'symptom' as const, label, hidden: false, sort: i })),
+  ...SEED_TRIGGERS.map((label, i) => ({ id: newId() + 's' + i, type: 'trigger' as const, label, hidden: false, sort: i })),
+];
 if (data.tags.length === 0) {
-  const tags: Tag[] = [
-    ...SEED_SYMPTOMS.map((label, i) => ({ id: newId() + i, type: 'symptom' as const, label, hidden: false, sort: i })),
-    ...SEED_TRIGGERS.map((label, i) => ({ id: newId() + 's' + i, type: 'trigger' as const, label, hidden: false, sort: i })),
-  ];
+  const tags = starterTags();
   tags.forEach(t => db.put('tag', t));
   data = { ...data, tags };
 }
@@ -162,10 +163,11 @@ export function setSetting<K extends keyof Settings>(key: K, value: Settings[K])
 // ---- whole diary ----
 export function replaceAllData(next: Data) {
   db.replaceAll(next);
+  lastDeleted = null; // Undo must not bring back an entry into a restored or emptied diary
   commit(next);
 }
 
 export function deleteEverything() {
-  const empty: Data = { entries: [], medicines: [], doses: [], tags: data.tags.map(t => ({ ...t })), settings: { ...DEFAULT_SETTINGS, onboarded: true } };
+  const empty: Data = { entries: [], medicines: [], doses: [], tags: starterTags(), settings: { ...DEFAULT_SETTINGS, onboarded: true } };
   replaceAllData(empty);
 }
