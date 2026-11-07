@@ -21,13 +21,13 @@ export function TimeField({ label, value, onChange, min, max }: Props) {
         min={min ? local(min) : undefined}
         max={max ? local(max) : undefined}
         onChange={e => { const t = new Date(e.target.value).getTime(); if (!Number.isNaN(t)) onChange(t); }}
-        style={{ background: C.cardHigh, color: C.text, border: `1px solid ${C.line}`, borderRadius: 10, padding: '8px 10px', fontSize: 16, colorScheme: 'dark' }}
+        style={{ background: C.cardHigh, color: C.text, border: `1px solid ${C.line}`, borderRadius: 10, padding: '8px 10px', fontSize: 16, colorScheme: 'dark', maxWidth: '100%', minWidth: 0, boxSizing: 'border-box' }}
       />
     </View>
   );
 }
 
 const st = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 52 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 52 },
   label: { fontFamily: F.sans, fontSize: 17, color: C.text },
 });
