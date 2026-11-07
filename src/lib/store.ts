@@ -162,13 +162,15 @@ export function removeDose(id: string) {
 
 // ---- medicines ----
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+const renamed = (old: string, typed: string, taken: boolean) => (!typed.trim() || taken ? old : typed.trim());
 
 export function saveMedicine(m: Partial<Medicine> & { name: string }): Medicine {
   // Typing a medicine that is already on the list (any case) reuses it, so its days are counted in one place.
   const twin = !m.id ? data.medicines.find(x => same(x.name, m.name)) : undefined;
   if (twin) return twin.hidden ? saveMedicine({ ...twin, hidden: false }) : twin;
   const existing = m.id ? data.medicines.find(x => x.id === m.id) : undefined;
-  if (existing && !m.name.trim()) m = { ...m, name: existing.name }; // a medicine never ends up with a blank name
+  // A rename never leaves a blank name or a second medicine of the same name (its days would count in two places).
+  if (existing) m = { ...m, name: renamed(existing.name, m.name, data.medicines.some(x => x.id !== existing.id && same(x.name, m.name))) };
   const next: Medicine = existing
     ? { ...existing, ...m }
     : { id: newId(), name: m.name, limitDays: m.limitDays ?? null, hidden: false, sort: data.medicines.length };
@@ -182,6 +184,7 @@ export function saveTag(t: Partial<Tag> & { label: string; type: Tag['type'] }):
   const twin = !t.id ? data.tags.find(x => x.type === t.type && same(x.label, t.label)) : undefined;
   if (twin) return twin.hidden ? saveTag({ ...twin, hidden: false }) : twin;
   const existing = t.id ? data.tags.find(x => x.id === t.id) : undefined;
+  if (existing) t = { ...t, label: renamed(existing.label, t.label, data.tags.some(x => x.id !== existing.id && x.type === existing.type && same(x.label, t.label))) };
   const next: Tag = existing ? { ...existing, ...t } : { id: newId(), type: t.type, label: t.label, hidden: false, sort: data.tags.length };
   db.put('tag', next);
   commit({ tags: [...data.tags.filter(x => x.id !== next.id), next].sort((a, b) => a.sort - b.sort) });
