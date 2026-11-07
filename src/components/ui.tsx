@@ -1,6 +1,7 @@
 // Shared building blocks. Text grows with the phone's text size (Dynamic Type); buttons grow with it.
 import * as Haptics from 'expo-haptics';
-import type { ReactNode } from 'react';
+import { router } from 'expo-router';
+import { type ReactNode, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, type TextInputProps, type TextProps, useWindowDimensions, View, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -136,6 +137,30 @@ export function Field(p: TextInputProps) {
   return <TextInput placeholderTextColor={C.faint} keyboardAppearance="dark" {...p} style={[st.field, p.multiline && { minHeight: 96, textAlignVertical: 'top' }, p.style]} />;
 }
 
+/** A rename box. It saves as you type, but a blank name or one already on the list is never saved; leaving the box
+ *  shows the saved name again. `taken` says whether another item already has the name. */
+export function NameField({ saved, save, taken, label }: { saved: string; save: (name: string) => void; taken: (name: string) => boolean; label: string }) {
+  const [text, setText] = useState(saved);
+  const clash = !!text.trim() && taken(text);
+  return (
+    <View style={{ gap: 4 }}>
+      <Field value={text} accessibilityLabel={label} onBlur={() => setText(saved)}
+        onChangeText={t => { setText(t); if (t.trim() && !taken(t)) save(t.trim()); }} />
+      {clash ? <Muted>That name is already on the list, so the old name is kept.</Muted> : null}
+    </View>
+  );
+}
+
+/** What a junk or stale link opens: a plain message and a way back, never a half-working screen. */
+export function NotFound({ message }: { message: string }) {
+  return (
+    <Screen>
+      <Muted>{message}</Muted>
+      <Button label="Go back" kind="quiet" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
+    </Screen>
+  );
+}
+
 export function Group({ children }: { children: ReactNode }) {
   return <View style={st.group}>{children}</View>;
 }
@@ -161,12 +186,12 @@ const st = StyleSheet.create({
   stats: { flexDirection: 'row', gap: 10 },
   stat: { flex: 1, gap: 2, paddingHorizontal: 12 },
   statBig: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  num: { fontFamily: F.serif, fontSize: 32, lineHeight: 40, fontWeight: '600', color: C.text },
+  num: { fontFamily: F.serif, fontSize: 32, lineHeight: 40, fontWeight: '600', color: C.text, fontVariant: ['tabular-nums'] },
   group: { backgroundColor: C.card, borderRadius: 16, borderWidth: 1, borderColor: C.line, overflow: 'hidden' },
   row: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: S.m,
     paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line },
   rowText: { fontFamily: F.sans, fontSize: 17, lineHeight: 23, color: C.text, flexShrink: 1 },
   rowValue: { fontFamily: F.sans, fontSize: 16, lineHeight: 21, color: C.muted },
-  field: { fontFamily: F.sans, fontSize: 17, color: C.text, backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: 12,
+  field: { fontFamily: F.sans, fontSize: 17, lineHeight: 22, color: C.text, backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: 12,
     paddingHorizontal: 14, paddingVertical: 12 },
 });

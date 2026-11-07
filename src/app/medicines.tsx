@@ -2,24 +2,15 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { Button, Card, Field, Muted, Screen, SwitchRow } from '@/components/ui';
+import { Button, Card, Field, Muted, NameField, Screen, SwitchRow, useBigText } from '@/components/ui';
 import { usePlus } from '@/lib/plus';
-import type { Medicine } from '@/lib/model';
 import { saveMedicine, useData } from '@/lib/store';
-
-/** Renaming keeps what is typed on screen, but a cleared name is never saved: leaving the box brings the old one back. */
-function NameField({ medicine }: { medicine: Medicine }) {
-  const [text, setText] = useState(medicine.name);
-  return (
-    <Field value={text} accessibilityLabel="Medicine name"
-      onChangeText={t => { setText(t); if (t.trim()) saveMedicine({ ...medicine, name: t }); }}
-      onBlur={() => { if (!text.trim()) setText(medicine.name); }} />
-  );
-}
 
 export default function Medicines() {
   const { medicines } = useData();
   const plus = usePlus().has;
+  const big = useBigText();
+  const taken = (id: string) => (name: string) => medicines.some(x => x.id !== id && x.name.trim().toLowerCase() === name.trim().toLowerCase());
   const [name, setName] = useState('');
   const add = () => {
     if (!name.trim()) return;
@@ -29,12 +20,12 @@ export default function Medicines() {
 
   return (
     <Screen edges={['left', 'right', 'bottom']}>
-      <Muted>Add the medicines you take for headaches. If your doctor gave you a limit (for example "no more than 10 days a month"), enter it and Dimroom will show how many days you've used this month.{plus ? '' : ' The count on Today is part of Plus.'}</Muted>
+      <Muted>Add the medicines you take for headaches. If your doctor gave you a limit (for example "no more than 10 days a month"), enter it and Dimroom will show how many days you've used this month.{plus ? '' : ' The count on Today is part of Plus.'} Changes save as you type.</Muted>
       {medicines.map(m => (
         <Card key={m.id}>
-          <NameField medicine={m} />
-          <View style={st.limit}>
-            <Muted style={{ flex: 1 }}>Days a month your doctor said (optional)</Muted>
+          <NameField saved={m.name} label="Medicine name" taken={taken(m.id)} save={name => saveMedicine({ ...m, name })} />
+          <View style={[st.limit, big && st.stacked]}>
+            <Muted style={big ? undefined : { flex: 1 }}>Days a month your doctor said (optional)</Muted>
             <Field style={{ width: 80, textAlign: 'center' }} keyboardType="number-pad" value={m.limitDays ? String(m.limitDays) : ''} placeholder="-"
               onChangeText={t => { const v = parseInt(t.replace(/\D/g, ''), 10); saveMedicine({ ...m, limitDays: v > 0 && v <= 31 ? v : null }); }}
               accessibilityLabel={`Monthly limit in days for ${m.name}`} />
@@ -52,4 +43,5 @@ export default function Medicines() {
 
 const st = StyleSheet.create({
   limit: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  stacked: { flexDirection: 'column', alignItems: 'flex-start' },
 });
