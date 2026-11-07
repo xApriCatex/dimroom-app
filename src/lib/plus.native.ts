@@ -45,7 +45,8 @@ export async function refreshPlus(): Promise<boolean> {
     set({ status: subs.some(s => s.isActive && SKUS.includes(s.productId)) ? 'plus' : 'free' });
     return true;
   } catch {
-    if (state.status === 'checking') set({ status: 'free' });
+    // A newer check is in flight, so an older failure must not change anything either (rule 41b).
+    if (mine === asked && state.status === 'checking') set({ status: 'free' });
     return false;
   }
 }
@@ -66,6 +67,7 @@ export async function startPlus() {
     setInterval(again, 3_600_000);
     kit.purchaseUpdatedListener(async p => {
       if (!SKUS.includes(p.productId)) return;
+      asked++; // a purchase just landed: any check asked before it is out of date (rule 41b)
       try { await kit.finishTransaction({ purchase: p, isConsumable: false }); } catch {}
       await refreshPlus();
       set({ busy: false, error: null });

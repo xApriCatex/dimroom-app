@@ -13,24 +13,41 @@ import {
 // Every write goes through here. If the phone's storage refuses it (full, damaged), the change stays on screen and the
 // user is told once, in plain words, instead of the app crashing or losing it without a word.
 let warned = false;
-function safely(write: () => void) {
+function safely(write: () => void): boolean {
   try {
     write();
     warned = false;
+    return true;
   } catch {
     if (!warned) notify("Couldn't save", "Dimroom couldn't write to this phone's storage (it may be full). Your latest change may be lost when the app closes.");
     warned = true;
+    return false;
   }
 }
+
+// If the diary could not be read, it is NOT treated as an empty diary: saving stays off, so nothing written now can
+// replace the diary still on the phone (rule 41a). It is read again whenever the app comes back. Restoring a backup or
+// deleting everything are deliberate replacements, so they are allowed and switch saving back on once they succeed.
+let unreadable = false;
+let toldUnreadable = false;
+function locked(): boolean {
+  if (!unreadable) return false;
+  if (!toldUnreadable) notify("Not saving", "Dimroom couldn't read your diary from this phone's storage, so it isn't saving anything, to keep from writing over it. Close Dimroom and open it again.");
+  toldUnreadable = true;
+  return true;
+}
 const db = {
-  loadAll: raw.loadAll,
-  put: (t: Parameters<typeof raw.put>[0], obj: object) => safely(() => raw.put(t, obj)),
-  del: (t: Parameters<typeof raw.del>[0], id: string) => safely(() => raw.del(t, id)),
-  putSetting: (key: string, value: unknown) => safely(() => raw.putSetting(key, value)),
-  replaceAll: (d: Data) => safely(() => raw.replaceAll(d)),
+  put: (t: Parameters<typeof raw.put>[0], obj: object) => { if (!locked()) safely(() => raw.put(t, obj)); },
+  del: (t: Parameters<typeof raw.del>[0], id: string) => { if (!locked()) safely(() => raw.del(t, id)); },
+  putSetting: (key: string, value: unknown) => { if (!locked()) safely(() => raw.putSetting(key, value)); },
+  replaceAll: (d: Data) => { if (safely(() => raw.replaceAll(d))) unreadable = false; },
 };
 
-let data: Data = (() => { try { return db.loadAll(); } catch { return { entries: [], medicines: [], doses: [], tags: [], settings: { ...DEFAULT_SETTINGS } }; } })();
+/** True while the diary on the phone could not be read and saving is off. */
+export const savingIsOff = () => unreadable;
+
+const emptyDiary = (): Data => ({ entries: [], medicines: [], doses: [], tags: [], settings: { ...DEFAULT_SETTINGS } });
+let data: Data = (() => { try { return raw.loadAll(); } catch { unreadable = true; return emptyDiary(); } })();
 const listeners = new Set<() => void>();
 
 function commit(next: Partial<Data>) {
@@ -43,11 +60,26 @@ const starterTags = (): Tag[] => [
   ...SEED_SYMPTOMS.map((label, i) => ({ id: newId() + i, type: 'symptom' as const, label, hidden: false, sort: i })),
   ...SEED_TRIGGERS.map((label, i) => ({ id: newId() + 's' + i, type: 'trigger' as const, label, hidden: false, sort: i })),
 ];
-if (data.tags.length === 0) {
+function seedIfNew() {
+  if (unreadable || data.tags.length > 0) return;
   const tags = starterTags();
   tags.forEach(t => db.put('tag', t));
   data = { ...data, tags };
 }
+seedIfNew();
+
+/** Reads the diary again after a failed read. Changes made meanwhile were never saved (the user was told). */
+export function retryRead(): boolean {
+  if (!unreadable) return true;
+  try { data = raw.loadAll(); } catch { return false; }
+  unreadable = false;
+  toldUnreadable = false;
+  seedIfNew();
+  lastDeleted = null;
+  listeners.forEach(l => l());
+  return true;
+}
+AppState.addEventListener?.('change', s => { if (s === 'active') retryRead(); });
 
 function subscribe(l: () => void) {
   listeners.add(l);

@@ -5,16 +5,16 @@ import type { TableName } from './tables';
 const KEY = 'dimroom.v2';
 const LISTS: Record<TableName, keyof Omit<Data, 'settings'>> = { entry: 'entries', medicine: 'medicines', dose: 'doses', tag: 'tags' };
 
+// Nothing stored yet is a new, empty diary. Something stored that can't be read is NOT: it throws, so the store keeps
+// saving off instead of writing an empty diary over it (rule 41a).
 function read(): Data {
-  try {
-    const d = JSON.parse(globalThis.localStorage?.getItem(KEY) ?? 'null');
-    if (d && typeof d === 'object') {
-      const list = (v: unknown) => (Array.isArray(v) ? v : []); // a damaged list reads as empty instead of crashing the app
-      const settings = d.settings && typeof d.settings === 'object' ? d.settings : {};
-      return { entries: list(d.entries), medicines: list(d.medicines), doses: list(d.doses), tags: list(d.tags), settings: { ...DEFAULT_SETTINGS, ...settings } };
-    }
-  } catch { /* fall through to an empty diary */ }
-  return { entries: [], medicines: [], doses: [], tags: [], settings: { ...DEFAULT_SETTINGS } };
+  const text = globalThis.localStorage?.getItem(KEY) ?? null;
+  if (text === null) return { entries: [], medicines: [], doses: [], tags: [], settings: { ...DEFAULT_SETTINGS } };
+  const d = JSON.parse(text);
+  const lists = ['entries', 'medicines', 'doses', 'tags'] as const;
+  if (!d || typeof d !== 'object' || lists.some(k => d[k] !== undefined && !Array.isArray(d[k]))) throw new Error('damaged diary');
+  const settings = d.settings && typeof d.settings === 'object' ? d.settings : {};
+  return { entries: d.entries ?? [], medicines: d.medicines ?? [], doses: d.doses ?? [], tags: d.tags ?? [], settings: { ...DEFAULT_SETTINGS, ...settings } };
 }
 
 // A failed write throws, like SQLite on a full phone, so the store can tell the user instead of losing it quietly.
