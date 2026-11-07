@@ -52,15 +52,25 @@ export function Card({ children, style }: { children: ReactNode; style?: ViewSty
   return <View style={[st.card, style]}>{children}</View>;
 }
 
-type BtnProps = { label: string; onPress: () => void; kind?: 'primary' | 'quiet' | 'danger'; big?: boolean; hint?: string; bg?: string; color?: string };
+type A11yState = { busy?: boolean; disabled?: boolean; selected?: boolean; expanded?: boolean };
+/** State a screen reader announces, set both ways: accessibilityState for the phone and the matching aria-* prop,
+ *  because the web preview ignores accessibilityState (rule 40v). Only the keys given are set. */
+export function stateA11y(s: A11yState) {
+  const out: Record<string, unknown> = { accessibilityState: s };
+  for (const k of ['busy', 'disabled', 'selected', 'expanded'] as const) if (s[k] !== undefined) out[`aria-${k}`] = s[k];
+  return out as { accessibilityState: A11yState } & { [K in keyof A11yState as `aria-${K}`]?: boolean };
+}
 
-export function Button({ label, onPress, kind = 'primary', big, hint, bg, color }: BtnProps) {
+type BtnProps = { label: string; onPress: () => void; kind?: 'primary' | 'quiet' | 'danger'; big?: boolean; hint?: string; bg?: string; color?: string; busy?: boolean };
+
+export function Button({ label, onPress, kind = 'primary', big, hint, bg, color, busy }: BtnProps) {
   return (
     <Pressable
       onPress={() => { tap(); onPress(); }}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={hint}
+      {...(busy !== undefined ? stateA11y({ busy }) : null)}
       style={({ pressed }) => [
         st.btn, big && st.btnBig,
         kind === 'primary' ? st.btnPrimary : st.btnQuiet,

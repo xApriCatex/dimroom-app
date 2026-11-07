@@ -55,7 +55,7 @@ export default function Plus() {
 
       {p.offers.length > 0 ? (
         p.offers.map((o, i) => (
-          <Button key={o.id} big={i === 0} kind={i === 0 ? 'primary' : 'quiet'} label={`${o.price} ${PERIOD[o.id]}`}
+          <Button key={o.id} big={i === 0} kind={i === 0 ? 'primary' : 'quiet'} label={`${o.price} ${PERIOD[o.id]}`} busy={p.busy}
             hint={`Subscribe to Dimroom Plus for ${o.price} ${PERIOD[o.id]}`} onPress={() => buyPlus(o.id)} />
         ))
       ) : p.error ? null : (

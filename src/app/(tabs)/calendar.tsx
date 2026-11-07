@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { EntryRow, openEntry } from '@/components/entry-row';
-import { Button, Chip, Chips, H2, HEADING_MAX, Muted, Screen, tap, Title } from '@/components/ui';
+import { Button, Chip, Chips, H2, HEADING_MAX, Muted, Screen, stateA11y, tap, Title } from '@/components/ui';
 import { dailyRating, dateKey, daySeverities, entriesOn, monthGrid, monthSummary, pastAttackTimes } from '@/lib/model';
 import { usePlus } from '@/lib/plus';
 import { rateDay, startAttack, useData, useNow } from '@/lib/store';
@@ -39,7 +39,7 @@ export default function Calendar() {
           <Text style={st.month} accessibilityRole="header" maxFontSizeMultiplier={HEADING_MAX}>{monthFmt.format(new Date(ym.y, ym.m, 1))}</Text>
           <Muted>{sum.headacheDays} headache {sum.headacheDays === 1 ? 'day' : 'days'} · {sum.severeDays} severe</Muted>
         </View>
-        <Pressable onPress={() => shift(1)} disabled={isFuture} accessibilityRole="button" accessibilityLabel="Next month" style={[st.arrow, isFuture && { opacity: 0.3 }]} hitSlop={8}>
+        <Pressable onPress={() => shift(1)} disabled={isFuture} accessibilityRole="button" accessibilityLabel="Next month" {...stateA11y({ disabled: isFuture })} style={[st.arrow, isFuture && { opacity: 0.3 }]} hitSlop={8}>
           <Text style={st.arrowText} maxFontSizeMultiplier={1}>›</Text>
         </Pressable>
       </View>
@@ -57,6 +57,7 @@ export default function Calendar() {
                   key={j}
                   onPress={() => { tap(); setPicked(k); }}
                   accessibilityRole="button"
+                  {...stateA11y({ selected: k === picked })}
                   accessibilityLabel={`${dayFmt.format(new Date(ym.y, ym.m, day))}, ${s ? SEV_NAME[s] : 'no headache logged'}${medDays.has(k) ? ', medicine taken' : ''}`}
                   style={[st.cell, st.day, s ? { backgroundColor: SEV[s] } : st.empty, k === today && st.today, k === picked && st.picked]}>
                   <Text style={[st.dayText, { color: k > today ? C.faint : SEV_TEXT[s] }]} maxFontSizeMultiplier={1.3}>{day}</Text>
