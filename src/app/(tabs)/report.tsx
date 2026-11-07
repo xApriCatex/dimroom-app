@@ -7,7 +7,7 @@ import { Button, Chip, Chips, Field, H2, Muted, Screen, Stats, Title } from '@/c
 import { usePlus } from '@/lib/plus';
 import { reportData, reportHtml } from '@/lib/report';
 import { sharePdf } from '@/lib/share';
-import { setSetting, useData, useNow } from '@/lib/store';
+import { readyToExport, setSetting, useData, useNow } from '@/lib/store';
 
 const fileDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -20,6 +20,7 @@ export default function Report() {
   const r = reportData(d, months, now);
 
   const make = async () => {
+    if (busy || !readyToExport('make the report')) return; // rule 41f: the report waits for the save and stops if it failed
     setBusy(true);
     try {
       await sharePdf(reportHtml(d, r, d.settings.reportNotes), `Dimroom report ${fileDate.format(now)}.pdf`);

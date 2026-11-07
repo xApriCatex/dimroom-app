@@ -83,6 +83,20 @@ const db = {
   },
 };
 
+/** Before any export or share (rule 41f): saves what is pending first, and says no if that fails or saving is off,
+ *  so a file never leaves without the phone having it, or carries the empty stand-in for a diary that couldn't be read. */
+export function readyToExport(what: string): boolean {
+  if (unreadable) {
+    notify(`Couldn't ${what}`, "Dimroom couldn't read your diary from this phone's storage, so there is nothing safe to export yet. Close Dimroom and open it again.");
+    return false;
+  }
+  if (pending.size && !retryPending()) {
+    notify(`Couldn't ${what}`, "Your latest changes aren't saved on this phone yet (its storage may be full), so nothing was exported. Free some space and try again.");
+    return false;
+  }
+  return true;
+}
+
 /** Rows ("entry:<id>", "setting:<key>") changed on screen but not yet saved to the phone. */
 export function useUnsaved(): ReadonlySet<string> {
   return useSyncExternalStore(subscribe, () => unsaved, () => unsaved);
@@ -126,7 +140,15 @@ export function retryRead(): boolean {
 }
 AppState.addEventListener?.('change', s => { if (s === 'active' && retryRead()) retryPending(); });
 
+// Damaged details read back as their defaults are said once a screen is showing, with how many (rule 41g).
+let repairsToTell = unreadable ? 0 : raw.repairs?.() ?? 0;
+export const repairsOnLoad = () => repairsToTell;
 function subscribe(l: () => void) {
+  if (repairsToTell) {
+    const n = repairsToTell;
+    repairsToTell = 0;
+    setTimeout(() => notify('Some details were repaired', `${n} ${n === 1 ? 'detail' : 'details'} in your diary couldn't be read and ${n === 1 ? 'was' : 'were'} set to the usual value (an empty list, or the usual setting). Everything else is as saved.`), 0);
+  }
   listeners.add(l);
   return () => listeners.delete(l);
 }

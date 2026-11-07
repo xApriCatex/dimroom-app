@@ -14,21 +14,22 @@ export function toRow(table: TableName, obj: Record<string, unknown>): unknown[]
   return TABLES[table].map(([f, , k]) => (k === 'json' ? JSON.stringify(obj[f] ?? []) : k === 'bool' ? (obj[f] ? 1 : 0) : obj[f] ?? null));
 }
 
-export function fromRow<T>(table: TableName, row: Record<string, unknown>): T {
+/** `onRepair` is called once for each damaged value read as its default, so the repair can be counted (rule 41g). */
+export function fromRow<T>(table: TableName, row: Record<string, unknown>, onRepair: () => void = () => {}): T {
   const o: Record<string, unknown> = {};
   for (const [f, c, k] of TABLES[table]) {
     const v = row[c];
-    o[f] = k === 'json' ? safeList(v) : k === 'bool' ? !!v : v;
+    o[f] = k === 'json' ? safeList(v, onRepair) : k === 'bool' ? !!v : v;
   }
   return o as T;
 }
 
 /** A damaged list column reads as empty instead of stopping the whole diary from opening. */
-function safeList(v: unknown): unknown[] {
+function safeList(v: unknown, onRepair: () => void): unknown[] {
   try {
     const x = JSON.parse((v as string) || '[]');
-    return Array.isArray(x) ? x : [];
-  } catch {
-    return [];
-  }
+    if (Array.isArray(x)) return x;
+  } catch { /* counted below */ }
+  onRepair();
+  return [];
 }

@@ -7,7 +7,7 @@ type Store = typeof import('../store');
 type Plus = typeof import('../plus.native');
 
 // ---------------- the diary store ----------------
-function loadStore(opts: { failWrites?: boolean; loadThrows?: boolean } = {}) {
+function loadStore(opts: { failWrites?: boolean; loadThrows?: boolean; repairs?: number } = {}) {
   const rows: Record<string, Map<string, object>> = { entry: new Map(), medicine: new Map(), dose: new Map(), tag: new Map() };
   const notify = jest.fn();
   const db = {
@@ -19,6 +19,7 @@ function loadStore(opts: { failWrites?: boolean; loadThrows?: boolean } = {}) {
     del: jest.fn((t: string, id: string) => { if (opts.failWrites) throw new Error('full'); rows[t].delete(id); }),
     putSetting: jest.fn(() => { if (opts.failWrites) throw new Error('full'); }),
     replaceAll: jest.fn(() => { if (opts.failWrites) throw new Error('full'); }),
+    repairs: jest.fn(() => opts.repairs ?? 0),
   };
   let store!: Store;
   const handlers: ((s: string) => void)[] = [];
@@ -441,5 +442,58 @@ describe('Codex review', () => {
     products.mockImplementation(async () => [{ id: 'app.dimroom.plus.yearly', displayPrice: '£24.99' }]);
     await plus.loadOffers();
     expect(peek(plus)).toMatchObject({ error: null, offers: [{ id: 'app.dimroom.plus.yearly', price: '£24.99' }] });
+  });
+});
+
+describe('rules 41e-41g', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  test('41f: an export waits for the pending save, and stops while it fails or the diary could not be read', () => {
+    const opts = { failWrites: true };
+    const { store, rows, notify } = loadStore(opts);
+    const a = store.startAttack(2);
+    notify.mockClear();
+    expect(store.readyToExport('save a backup')).toBe(false);
+    expect(notify.mock.calls[0][0]).toBe("Couldn't save a backup");
+    opts.failWrites = false;
+    expect(store.readyToExport('save a backup')).toBe(true);
+    expect(rows.entry.has(a.id)).toBe(true); // saved first, then exported
+    const off = loadStore({ loadThrows: true });
+    expect(off.store.readyToExport('export')).toBe(false); // never a file of the empty stand-in
+  });
+
+  test('41g: damaged details read back as defaults are counted and said once a screen is up', async () => {
+    const notify = jest.fn();
+    let store!: Store;
+    let rntl!: typeof import('@testing-library/react-native/pure');
+    jest.isolateModules(() => {
+      jest.doMock('react', () => jest.requireActual('react'));
+      jest.doMock('../db', () => ({ loadAll: () => EMPTY(), repairs: () => 3, put: jest.fn(), del: jest.fn(), putSetting: jest.fn(), replaceAll: jest.fn() }));
+      jest.doMock('@/components/confirm', () => ({ notify, confirm: jest.fn() }));
+      store = require('../store');
+      rntl = require('@testing-library/react-native/pure');
+    });
+    expect(store.repairsOnLoad()).toBe(3);
+    const a = await rntl.renderHook(() => store.useData());
+    const b = await rntl.renderHook(() => store.useData());
+    jest.runOnlyPendingTimers();
+    expect(notify).toHaveBeenCalledTimes(1); // once, not per screen
+    expect(notify.mock.calls[0][0]).toBe('Some details were repaired');
+    expect(notify.mock.calls[0][1]).toMatch(/^3 details in your diary couldn't be read/);
+    a.unmount(); b.unmount();
+  });
+
+  test('41g: the phone storage counts each damaged value it reads as a default', () => {
+    const { fromRow } = require('../tables') as typeof import('../tables');
+    let n = 0;
+    fromRow('entry', { id: 'a', tags: '{oops' }, () => n++);
+    fromRow('entry', { id: 'b', tags: '"text"' }, () => n++);
+    fromRow('entry', { id: 'c', tags: '["s1"]' }, () => n++);
+    expect(n).toBe(2);
+    const { readBackup } = require('../backup') as typeof import('../backup');
+    const file = { format: 'dimroom-backup', version: 1, entries: [{ id: 'e', kind: 'attack', startAt: Date.UTC(2026, 0, 1), severity: 2, tags: [] }],
+      medicines: [{ id: 'm', name: 'Ibuprofen' }], doses: [], tags: [], settings: { dailyMode: true, haptics: true, reportNotes: '', reportMonths: 3 } };
+    expect(readBackup(JSON.stringify(file)).filled).toBe(5 + 3); // endAt, day, notes, createdAt, updatedAt; limitDays, hidden, sort
   });
 });

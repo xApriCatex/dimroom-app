@@ -39,3 +39,12 @@ test('a good diary still loads, and a missing list reads as empty', () => {
   expect(d.medicines).toEqual([]);
   expect(d.settings.haptics).toBe(false);
 });
+
+test('rule 41g: lists missing from the stored diary are filled in as empty and counted', () => {
+  box.set(KEY, JSON.stringify({ entries: [], settings: {} }));
+  expect(web.loadAll().tags).toEqual([]);
+  expect(web.repairs()).toBe(3);
+  box.set(KEY, JSON.stringify({ entries: [], medicines: [], doses: [], tags: [], settings: {} }));
+  web.loadAll();
+  expect(web.repairs()).toBe(0);
+});

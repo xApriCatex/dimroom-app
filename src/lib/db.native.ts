@@ -36,12 +36,17 @@ function open(): SQLite.SQLiteDatabase {
   return d;
 }
 
-const all = <T>(t: TableName) => open().getAllSync<Record<string, unknown>>(`SELECT * FROM ${t}`).map(r => fromRow<T>(t, r));
+// Damaged values read back as their defaults on the last load (rule 41g); the store tells the user how many.
+let fixed = 0;
+const repaired = () => { fixed++; };
+export const repairs = () => fixed;
+const all = <T>(t: TableName) => open().getAllSync<Record<string, unknown>>(`SELECT * FROM ${t}`).map(r => fromRow<T>(t, r, repaired));
 
 export function loadAll(): Data {
+  fixed = 0;
   const settings: Settings = { ...DEFAULT_SETTINGS };
   for (const r of open().getAllSync<{ key: string; value: string }>('SELECT * FROM setting')) {
-    try { (settings as Record<string, unknown>)[r.key] = JSON.parse(r.value); } catch { /* ignore a damaged value */ }
+    try { (settings as Record<string, unknown>)[r.key] = JSON.parse(r.value); } catch { repaired(); /* a damaged value keeps the usual setting */ }
   }
   return { entries: all<Entry>('entry'), medicines: all<Medicine>('medicine'), doses: all<Dose>('dose'), tags: all<Tag>('tag'), settings };
 }

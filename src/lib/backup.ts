@@ -9,6 +9,12 @@ export function toBackup(d: Data): string {
 
 /** Reads a backup file; throws a plain-English message if it isn't one. */
 export function fromBackup(text: string): Data {
+  return readBackup(text).data;
+}
+
+/** Reads a backup file and counts every detail it had to fill in with the app's usual value (rule 41g), so the restore
+ *  can say so before anything is replaced. */
+export function readBackup(text: string): { data: Data; filled: number } {
   let o: Record<string, unknown>;
   try { o = JSON.parse(text); } catch { throw new Error("That file isn't a Dimroom backup."); }
   if (!o || o.format !== FORMAT || !Array.isArray(o.entries)) throw new Error("That file isn't a Dimroom backup.");
@@ -41,8 +47,15 @@ export function fromBackup(text: string): Data {
   rows('doses', r => typeof r.medicineId === 'string' && medIds.has(r.medicineId) && time(r.takenAt)
     && (r.entryId === null || r.entryId === undefined || (typeof r.entryId === 'string' && entryIds.has(r.entryId)))
     && (r.relief === null || r.relief === undefined || ['good', 'partial', 'none'].includes(r.relief as string)));
-  // Optional fields an older or hand-edited file left out get the values the app itself would write.
-  return {
+  // Optional fields an older or hand-edited file left out get the values the app itself would write, and each one is counted.
+  let filled = 0;
+  const missing = (r: Record<string, unknown>, keys: string[]) => { filled += keys.filter(k => r[k] === undefined).length; };
+  (o.entries as Record<string, unknown>[]).forEach(e => missing(e, ['endAt', 'day', 'notes', 'createdAt', 'updatedAt']));
+  (o.medicines as Record<string, unknown>[]).forEach(m => missing(m, ['limitDays', 'hidden', 'sort']));
+  (o.doses as Record<string, unknown>[]).forEach(x => missing(x, ['entryId', 'relief']));
+  (o.tags as Record<string, unknown>[]).forEach(t => missing(t, ['hidden', 'sort']));
+  missing(st, Object.keys(DEFAULT_SETTINGS).filter(k => k !== 'onboarded'));
+  const data: Data = {
     entries: (o.entries as Data['entries']).map(e => ({ ...e, endAt: e.endAt ?? null, day: e.day ?? null, notes: e.notes ?? '',
       createdAt: e.createdAt ?? e.startAt, updatedAt: e.updatedAt ?? e.startAt })),
     medicines: (o.medicines as Data['medicines']).map((m, i) => ({ ...m, limitDays: m.limitDays ?? null, hidden: !!m.hidden, sort: m.sort ?? i })),
@@ -50,4 +63,5 @@ export function fromBackup(text: string): Data {
     tags: (o.tags as Data['tags']).map((t, i) => ({ ...t, hidden: !!t.hidden, sort: t.sort ?? i })),
     settings: { ...DEFAULT_SETTINGS, ...(o.settings as object), onboarded: true },
   };
+  return { data, filled };
 }
