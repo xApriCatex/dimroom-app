@@ -10,7 +10,7 @@ jest.mock('../db', () => ({
   del: () => { if (mockFailWrites) throw new Error('full'); },
   putSetting: () => {}, replaceAll: () => {}, repairs: () => 0,
 }));
-jest.mock('expo-router', () => ({ Redirect: () => null, router: { push: () => {}, back: () => {} } }));
+jest.mock('expo-router', () => ({ Redirect: () => null, router: { push: () => {}, back: () => {} }, useFocusEffect: () => {} }));
 jest.mock('expo-symbols', () => ({ SymbolView: () => null }));
 jest.mock('expo-haptics', () => ({ impactAsync: () => {}, selectionAsync: () => {}, notificationAsync: () => {} }));
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
