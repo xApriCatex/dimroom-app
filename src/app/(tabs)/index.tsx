@@ -3,7 +3,7 @@ import { Redirect, router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { EntryRow, fmtTime, openEntry } from '@/components/entry-row';
+import { EntryRow, fmtDay, fmtTime, openEntry } from '@/components/entry-row';
 import { Body, Button, Card, Chip, Chips, H2, HEADING_MAX, Muted, Screen, Stats } from '@/components/ui';
 import { dailyRating, dateKey, duration, medicineDays, monthSummary, ongoing } from '@/lib/model';
 import { usePlus } from '@/lib/plus';
@@ -61,10 +61,17 @@ export default function Today() {
         </Card>
       )}
 
+      {settings.dailyMode && !plus && (
+        <Card>
+          <Muted>Rating each day in one tap is part of Dimroom Plus. The ratings you already gave stay on your calendar.</Muted>
+          <Button label="See Dimroom Plus" kind="quiet" onPress={() => router.push('/plus')} />
+        </Card>
+      )}
+
       {live ? (
         <Card style={{ gap: 14 }}>
           <Body style={st.since} maxFontSizeMultiplier={HEADING_MAX}>Headache saved · still going</Body>
-          <Muted>Started {fmtTime(live.startAt)}, {duration(now - live.startAt)} so far. Tap below when it stops.</Muted>
+          <Muted>Started {dateKey(live.startAt) === todayKey ? '' : `${fmtDay(live.startAt)}, `}{fmtTime(live.startAt)}, {duration(now - live.startAt)} so far. Tap below when it stops.</Muted>
           <Chips>
             {[1, 2, 3].map(s => (
               <Chip key={s} flex label={SEV_NAME[s]} on={live.severity === s} bg={SEV[s]} color={SEV_TEXT[s]} onPress={() => updateEntry(live.id, { severity: s })} />

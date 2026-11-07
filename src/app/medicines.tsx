@@ -4,7 +4,18 @@ import { StyleSheet, View } from 'react-native';
 
 import { Button, Card, Field, Muted, Screen, SwitchRow } from '@/components/ui';
 import { usePlus } from '@/lib/plus';
+import type { Medicine } from '@/lib/model';
 import { saveMedicine, useData } from '@/lib/store';
+
+/** Renaming keeps what is typed on screen, but a cleared name is never saved: leaving the box brings the old one back. */
+function NameField({ medicine }: { medicine: Medicine }) {
+  const [text, setText] = useState(medicine.name);
+  return (
+    <Field value={text} accessibilityLabel="Medicine name"
+      onChangeText={t => { setText(t); if (t.trim()) saveMedicine({ ...medicine, name: t }); }}
+      onBlur={() => { if (!text.trim()) setText(medicine.name); }} />
+  );
+}
 
 export default function Medicines() {
   const { medicines } = useData();
@@ -21,7 +32,7 @@ export default function Medicines() {
       <Muted>Add the medicines you take for headaches. If your doctor gave you a limit (for example "no more than 10 days a month"), enter it and Dimroom will show how many days you've used this month.{plus ? '' : ' The count on Today is part of Plus.'}</Muted>
       {medicines.map(m => (
         <Card key={m.id}>
-          <Field value={m.name} onChangeText={t => saveMedicine({ ...m, name: t })} accessibilityLabel="Medicine name" />
+          <NameField medicine={m} />
           <View style={st.limit}>
             <Muted style={{ flex: 1 }}>Days a month your doctor said (optional)</Muted>
             <Field style={{ width: 80, textAlign: 'center' }} keyboardType="number-pad" value={m.limitDays ? String(m.limitDays) : ''} placeholder="-"

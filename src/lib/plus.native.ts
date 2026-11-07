@@ -32,7 +32,6 @@ export function usePlus() {
   return { ...s, has: s.status === 'plus' || s.status === 'open' };
 }
 
-/** Asks StoreKit whether a Plus subscription is active. Works offline from the phone's own copy. */
 /** Asks Apple which subscriptions are active. Returns whether the check itself worked. */
 export async function refreshPlus(): Promise<boolean> {
   if (!iap) return false;
@@ -56,8 +55,10 @@ export async function startPlus() {
   if (!listening) {
     listening = true;
     // A subscription can end, renew or be refunded while the app sits open: check again whenever it comes back, and hourly.
-    AppState.addEventListener('change', s => { if (s === 'active') refreshPlus(); });
-    setInterval(refreshPlus, 3_600_000);
+    // If the App Store could not be reached at launch, connect again then, so a subscriber is not left locked out.
+    const again = () => (started ? refreshPlus() : startPlus());
+    AppState.addEventListener('change', s => { if (s === 'active') again(); });
+    setInterval(again, 3_600_000);
     kit.purchaseUpdatedListener(async p => {
       if (!SKUS.includes(p.productId)) return;
       try { await kit.finishTransaction({ purchase: p, isConsumable: false }); } catch {}

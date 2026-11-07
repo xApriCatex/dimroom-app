@@ -18,7 +18,10 @@ const shortMonth = new Intl.DateTimeFormat('en-GB', { month: 'short' });
 /** Report numbers for the last `months` months up to `now` (3 months on 3 Oct = 4 Jul to 3 Oct). */
 export function reportData(d: Data, months: number, now: number): ReportData {
   const end = new Date(now);
-  const fromDate = new Date(end.getFullYear(), end.getMonth() - months, end.getDate() + 1);
+  // The same date `months` back, held inside that month (31 May less 3 months is 28 Feb, not 3 Mar), then the day after.
+  const back = new Date(end.getFullYear(), end.getMonth() - months, 1);
+  const lastOfBack = new Date(back.getFullYear(), back.getMonth() + 1, 0).getDate();
+  const fromDate = new Date(back.getFullYear(), back.getMonth(), Math.min(end.getDate(), lastOfBack) + 1);
   const from = fromDate.getTime(), to = now;
   const monthCount = (end.getFullYear() - fromDate.getFullYear()) * 12 + end.getMonth() - fromDate.getMonth() + 1;
   const days = Math.round((new Date(end.getFullYear(), end.getMonth(), end.getDate()).getTime() - from) / 86_400_000) + 1; // whole dates, so the time of day doesn't change it
@@ -29,7 +32,7 @@ export function reportData(d: Data, months: number, now: number): ReportData {
   const medDays = new Set(doses.map(x => dateKey(x.takenAt)));
   const hd = [...sev].filter(([k, s]) => inKey(k) && s > 0);
   const attacks = d.entries.filter(e => e.kind === 'attack' && e.startAt >= from && e.startAt <= to).sort((a, b) => a.startAt - b.startAt);
-  const lens = attacks.filter(a => a.endAt !== null).map(a => (a.endAt! - a.startAt) / 3_600_000).sort((a, b) => a - b);
+  const lens = attacks.filter(a => a.endAt !== null).map(a => Math.max(0, a.endAt! - a.startAt) / 3_600_000).sort((a, b) => a - b);
 
   const monthsOut: ReportData['months'] = [];
   const calendar: ReportData['calendar'] = [];

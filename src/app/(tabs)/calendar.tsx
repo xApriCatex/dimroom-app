@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { EntryRow, openEntry } from '@/components/entry-row';
 import { Button, Chip, Chips, H2, HEADING_MAX, Muted, Screen, tap, Title } from '@/components/ui';
-import { dailyRating, dateKey, daySeverities, entriesOn, monthGrid, monthSummary, noonOf } from '@/lib/model';
+import { dailyRating, dateKey, daySeverities, entriesOn, monthGrid, monthSummary, pastAttackTimes } from '@/lib/model';
 import { usePlus } from '@/lib/plus';
 import { rateDay, startAttack, useData, useNow } from '@/lib/store';
 import { C, F, SEV, SEV_NAME, SEV_TEXT } from '@/theme';
@@ -24,7 +24,7 @@ export default function Calendar() {
   const medDays = new Set(doses.map(x => dateKey(x.takenAt)));
   const sum = monthSummary(entries, ym.y, ym.m, now, doses);
   const shift = (n: number) => { tap(); setYm(({ y, m }) => { const d = new Date(y, m + n, 1); return { y: d.getFullYear(), m: d.getMonth() }; }); };
-  const isFuture = new Date(ym.y, ym.m, 1).getTime() > now;
+  const isFuture = new Date(ym.y, ym.m + 1, 1).getTime() > now; // no paging past the current month
   const pickedEntries = entriesOn(entries, picked, now);
   const [py, pm, pd] = picked.split('-').map(Number);
 
@@ -89,8 +89,7 @@ export default function Calendar() {
         : <Muted>Nothing logged on this day.</Muted>}
       {picked <= today && (
         <Button label="Add a headache on this day" kind="quiet" onPress={() => {
-          const start = picked === today ? Math.min(now, noonOf(picked)) : noonOf(picked);
-          openEntry(startAttack(2, start, Math.min(start + 2 * 3_600_000, now)).id);
+          openEntry(startAttack(2, ...pastAttackTimes(picked, now)).id);
         }} />
       )}
     </Screen>

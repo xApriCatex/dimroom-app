@@ -7,7 +7,7 @@ import { confirm } from '@/components/confirm';
 import { fmtDay } from '@/components/entry-row';
 import { TimeField } from '@/components/time-field';
 import { Body, Button, Card, Chip, Chips, Field, H2, HEADING_MAX, Muted, Screen } from '@/components/ui';
-import { duration, RELIEF_NAME, type Relief } from '@/lib/model';
+import { dateKey, duration, entryDayMs, noonOf, ongoing, RELIEF_NAME, type Relief } from '@/lib/model';
 import {
   addDose, endAttack, removeDose, removeEntry, saveMedicine, toggleTag, updateDose, updateEntry, useData, useNow,
 } from '@/lib/store';
@@ -34,7 +34,11 @@ export default function EntryScreen() {
   const doses = d.doses.filter(x => x.entryId === e.id).sort((a, b) => a.takenAt - b.takenAt);
   const meds = d.medicines.filter(m => !m.hidden);
   const tagsOf = (type: 'symptom' | 'trigger') => d.tags.filter(t => t.type === type && (!t.hidden || e.tags.includes(t.id)));
-  const doseTime = e.endAt === null ? now : e.startAt;
+  // A dose added now goes on the entry's own day: now for a running attack or today's rating, else the attack's start
+  // or the rated day (adding to last Tuesday's rating must not count a medicine day today).
+  const doseTime = !isAttack ? (e.day === dateKey(now) ? now : noonOf(e.day ?? dateKey(e.startAt))) : e.endAt === null ? now : e.startAt;
+  // Only one attack can be running: reopening an old one while another runs would hide it from Today and count every day since.
+  const otherRunning = ongoing(d.entries.filter(x => x.id !== e.id));
 
   const del = async () => {
     if (await confirm('Delete this entry?', 'You can undo this for a few seconds on the Today screen.', 'Delete')) {
@@ -55,7 +59,7 @@ export default function EntryScreen() {
   return (
     <Screen edges={['left', 'right', 'bottom']}>
       <View style={st.top}>
-        <Text style={st.title} accessibilityRole="header" maxFontSizeMultiplier={HEADING_MAX}>{isAttack ? 'Headache' : `Daily rating, ${fmtDay(e.startAt)}`}</Text>
+        <Text style={st.title} accessibilityRole="header" maxFontSizeMultiplier={HEADING_MAX}>{isAttack ? 'Headache' : `Daily rating, ${fmtDay(entryDayMs(e))}`}</Text>
         <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Done" hitSlop={10} style={st.done}>
           <Text style={st.doneText}>Done</Text>
         </Pressable>
@@ -63,7 +67,7 @@ export default function EntryScreen() {
 
       {isAttack && (
         <Card>
-          <TimeField label="Started" value={e.startAt} max={e.endAt ?? now} onChange={ms => updateEntry(e.id, { startAt: ms })} />
+          <TimeField label="Started" value={e.startAt} max={e.endAt ?? now} onChange={ms => updateEntry(e.id, { startAt: Math.min(ms, e.endAt ?? Date.now()) })} />
           {e.endAt === null ? (
             <>
               <Muted>Still going · {duration(now - e.startAt)} so far</Muted>
@@ -73,9 +77,11 @@ export default function EntryScreen() {
             <>
               <TimeField label="Ended" value={e.endAt} min={e.startAt} max={Math.max(now, e.endAt)} onChange={ms => updateEntry(e.id, { endAt: Math.max(ms, e.startAt) })} />
               <Muted>Lasted {duration(e.endAt - e.startAt)}</Muted>
-              <Pressable onPress={() => updateEntry(e.id, { endAt: null })} accessibilityRole="button" hitSlop={8}>
-                <Text style={st.link}>It hasn't stopped yet</Text>
-              </Pressable>
+              {!otherRunning && (
+                <Pressable onPress={() => updateEntry(e.id, { endAt: null })} accessibilityRole="button" hitSlop={8}>
+                  <Text style={st.link}>It hasn't stopped yet</Text>
+                </Pressable>
+              )}
             </>
           )}
         </Card>

@@ -18,19 +18,36 @@ export function fromBackup(text: string): Data {
   const rows = (k: string, ok: (r: Record<string, unknown>) => boolean) => {
     const list = o[k];
     if (!Array.isArray(list) || !list.every(r => r && typeof r === 'object' && typeof r.id === 'string' && ok(r))) damaged();
+    if (new Set((list as { id: string }[]).map(r => r.id)).size !== (list as unknown[]).length) damaged(); // one id, one row
     return list as Record<string, unknown>[];
   };
+  const optText = (v: unknown) => v === undefined || typeof v === 'string';
+  const optBool = (v: unknown) => v === undefined || typeof v === 'boolean';
+  const isDate = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
   const time = (v: unknown) => typeof v === 'number' && v > Date.UTC(1990, 0) && v < Date.UTC(2200, 0); // a real date, not 1e30
   if (o.version !== 1 || (o.settings !== undefined && (typeof o.settings !== 'object' || o.settings === null))) damaged();
-  const medicines = rows('medicines', r => typeof r.name === 'string');
-  rows('tags', r => (r.type === 'symptom' || r.type === 'trigger') && typeof r.label === 'string');
-  rows('entries', r => (r.kind === 'attack' || (r.kind === 'day' && typeof r.day === 'string')) && time(r.startAt)
+  // A setting of the wrong kind (a report period of "abc") would stop screens from opening, so it is damage too.
+  const st = (o.settings ?? {}) as Record<string, unknown>;
+  if (![st.onboarded, st.dailyMode, st.haptics].every(optBool) || !optText(st.reportNotes)
+    || (st.reportMonths !== undefined && ![1, 3, 6].includes(st.reportMonths as number))) damaged();
+  const medicines = rows('medicines', r => typeof r.name === 'string' && r.name.trim() !== '' && optBool(r.hidden)
+    && (r.limitDays === null || r.limitDays === undefined || (Number.isInteger(r.limitDays) && (r.limitDays as number) >= 1 && (r.limitDays as number) <= 31)));
+  rows('tags', r => (r.type === 'symptom' || r.type === 'trigger') && typeof r.label === 'string' && optBool(r.hidden));
+  const entries = rows('entries', r => (r.kind === 'attack' || (r.kind === 'day' && isDate(r.day))) && time(r.startAt)
     && (r.endAt === null || r.endAt === undefined || time(r.endAt)) && [0, 1, 2, 3].includes(r.severity as number)
-    && Array.isArray(r.tags) && r.tags.every(t => typeof t === 'string'));
+    && (r.kind === 'day' || r.severity !== 0) && optText(r.notes) && Array.isArray(r.tags) && r.tags.every(t => typeof t === 'string'));
   const medIds = new Set(medicines.map(m => m.id));
-  rows('doses', r => typeof r.medicineId === 'string' && medIds.has(r.medicineId) && time(r.takenAt));
+  const entryIds = new Set(entries.map(e => e.id));
+  rows('doses', r => typeof r.medicineId === 'string' && medIds.has(r.medicineId) && time(r.takenAt)
+    && (r.entryId === null || r.entryId === undefined || (typeof r.entryId === 'string' && entryIds.has(r.entryId)))
+    && (r.relief === null || r.relief === undefined || ['good', 'partial', 'none'].includes(r.relief as string)));
+  // Optional fields an older or hand-edited file left out get the values the app itself would write.
   return {
-    entries: o.entries as Data['entries'], medicines: o.medicines as Data['medicines'], doses: o.doses as Data['doses'],
-    tags: o.tags as Data['tags'], settings: { ...DEFAULT_SETTINGS, ...(o.settings as object), onboarded: true },
+    entries: (o.entries as Data['entries']).map(e => ({ ...e, endAt: e.endAt ?? null, day: e.day ?? null, notes: e.notes ?? '',
+      createdAt: e.createdAt ?? e.startAt, updatedAt: e.updatedAt ?? e.startAt })),
+    medicines: (o.medicines as Data['medicines']).map((m, i) => ({ ...m, limitDays: m.limitDays ?? null, hidden: !!m.hidden, sort: m.sort ?? i })),
+    doses: (o.doses as Data['doses']).map(x => ({ ...x, entryId: x.entryId ?? null, relief: x.relief ?? null })),
+    tags: (o.tags as Data['tags']).map((t, i) => ({ ...t, hidden: !!t.hidden, sort: t.sort ?? i })),
+    settings: { ...DEFAULT_SETTINGS, ...(o.settings as object), onboarded: true },
   };
 }

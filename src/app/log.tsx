@@ -1,5 +1,6 @@
 // The second tap: how bad is it? Saving closes the sheet straight away.
 import { router } from 'expo-router';
+import { useRef } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Button, HEADING_MAX, Muted } from '@/components/ui';
@@ -7,7 +8,10 @@ import { startAttack } from '@/lib/store';
 import { C, F, SEV, SEV_NAME, SEV_TEXT } from '@/theme';
 
 export default function Log() {
+  const saved = useRef(false);
   const save = (s: number) => {
+    if (saved.current) return; // a shaky double tap mid-attack saves one headache, not two
+    saved.current = true;
     startAttack(s);
     router.back();
   };

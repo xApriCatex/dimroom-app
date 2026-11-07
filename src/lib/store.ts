@@ -1,13 +1,35 @@
 // The diary in memory, mirrored to storage on every change. Screens read it with useData() and refresh by themselves.
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
-import * as db from './db';
+import { notify } from '@/components/confirm';
+
+import * as raw from './db';
 import {
   type Data, DEFAULT_SETTINGS, type Dose, type Entry, type Medicine, newId, noonOf, type Relief, SEED_SYMPTOMS, SEED_TRIGGERS,
   type Settings, type Tag,
 } from './model';
 
-let data: Data = db.loadAll();
+// Every write goes through here. If the phone's storage refuses it (full, damaged), the change stays on screen and the
+// user is told once, in plain words, instead of the app crashing or losing it without a word.
+let warned = false;
+function safely(write: () => void) {
+  try {
+    write();
+    warned = false;
+  } catch {
+    if (!warned) notify("Couldn't save", "Dimroom couldn't write to this phone's storage (it may be full). Your latest change may be lost when the app closes.");
+    warned = true;
+  }
+}
+const db = {
+  loadAll: raw.loadAll,
+  put: (t: Parameters<typeof raw.put>[0], obj: object) => safely(() => raw.put(t, obj)),
+  del: (t: Parameters<typeof raw.del>[0], id: string) => safely(() => raw.del(t, id)),
+  putSetting: (key: string, value: unknown) => safely(() => raw.putSetting(key, value)),
+  replaceAll: (d: Data) => safely(() => raw.replaceAll(d)),
+};
+
+let data: Data = (() => { try { return db.loadAll(); } catch { return { entries: [], medicines: [], doses: [], tags: [], settings: { ...DEFAULT_SETTINGS } }; } })();
 const listeners = new Set<() => void>();
 
 function commit(next: Partial<Data>) {
@@ -66,7 +88,11 @@ export function startAttack(severity: number, at = Date.now(), endAt: number | n
 
 export function updateEntry(id: string, changes: Partial<Omit<Entry, 'id' | 'createdAt'>>) {
   const e = data.entries.find(x => x.id === id);
-  if (e) putEntry({ ...e, ...changes, updatedAt: Date.now() });
+  if (!e) return;
+  const next = { ...e, ...changes, updatedAt: Date.now() };
+  // A start moved past the end (typed, not picked) pulls the end along, so a length is never negative.
+  if (next.kind === 'attack' && next.endAt !== null && next.endAt < next.startAt) next.endAt = next.startAt;
+  putEntry(next);
 }
 
 export function endAttack(id: string, at = Date.now()) {
@@ -135,8 +161,14 @@ export function removeDose(id: string) {
 }
 
 // ---- medicines ----
+const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
 export function saveMedicine(m: Partial<Medicine> & { name: string }): Medicine {
+  // Typing a medicine that is already on the list (any case) reuses it, so its days are counted in one place.
+  const twin = !m.id ? data.medicines.find(x => same(x.name, m.name)) : undefined;
+  if (twin) return twin.hidden ? saveMedicine({ ...twin, hidden: false }) : twin;
   const existing = m.id ? data.medicines.find(x => x.id === m.id) : undefined;
+  if (existing && !m.name.trim()) m = { ...m, name: existing.name }; // a medicine never ends up with a blank name
   const next: Medicine = existing
     ? { ...existing, ...m }
     : { id: newId(), name: m.name, limitDays: m.limitDays ?? null, hidden: false, sort: data.medicines.length };
@@ -147,6 +179,8 @@ export function saveMedicine(m: Partial<Medicine> & { name: string }): Medicine 
 
 // ---- symptoms and triggers ----
 export function saveTag(t: Partial<Tag> & { label: string; type: Tag['type'] }): Tag {
+  const twin = !t.id ? data.tags.find(x => x.type === t.type && same(x.label, t.label)) : undefined;
+  if (twin) return twin.hidden ? saveTag({ ...twin, hidden: false }) : twin;
   const existing = t.id ? data.tags.find(x => x.id === t.id) : undefined;
   const next: Tag = existing ? { ...existing, ...t } : { id: newId(), type: t.type, label: t.label, hidden: false, sort: data.tags.length };
   db.put('tag', next);

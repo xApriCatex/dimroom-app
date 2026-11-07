@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useBigText } from '@/components/ui';
-import { duration, type Entry } from '@/lib/model';
+import { duration, type Entry, entryDayMs } from '@/lib/model';
 import { C, F, SEV, SEV_NAME, SEV_TEXT } from '@/theme';
 
 const dayFmt = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -19,7 +19,7 @@ export function openEntry(id: string) {
 export function EntryRow({ e, now, medicine }: { e: Entry; now: number; medicine?: boolean }) {
   const big = useBigText();
   const what = e.kind === 'day'
-    ? `${fmtDay(e.startAt)} · daily rating`
+    ? `${fmtDay(entryDayMs(e))} · daily rating`
     : `${fmtDay(e.startAt)} · ${fmtTime(e.startAt)} · ${e.endAt === null ? `going for ${duration(now - e.startAt)}` : duration(e.endAt - e.startAt)}`;
   return (
     <Pressable onPress={() => openEntry(e.id)} style={({ pressed }) => [st.row, big && st.stacked, pressed && { opacity: 0.6 }]}

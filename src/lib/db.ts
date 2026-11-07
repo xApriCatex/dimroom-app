@@ -8,13 +8,18 @@ const LISTS: Record<TableName, keyof Omit<Data, 'settings'>> = { entry: 'entries
 function read(): Data {
   try {
     const d = JSON.parse(globalThis.localStorage?.getItem(KEY) ?? 'null');
-    if (d) return { entries: [], medicines: [], doses: [], tags: [], ...d, settings: { ...DEFAULT_SETTINGS, ...d.settings } };
+    if (d && typeof d === 'object') {
+      const list = (v: unknown) => (Array.isArray(v) ? v : []); // a damaged list reads as empty instead of crashing the app
+      const settings = d.settings && typeof d.settings === 'object' ? d.settings : {};
+      return { entries: list(d.entries), medicines: list(d.medicines), doses: list(d.doses), tags: list(d.tags), settings: { ...DEFAULT_SETTINGS, ...settings } };
+    }
   } catch { /* fall through to an empty diary */ }
   return { entries: [], medicines: [], doses: [], tags: [], settings: { ...DEFAULT_SETTINGS } };
 }
 
+// A failed write throws, like SQLite on a full phone, so the store can tell the user instead of losing it quietly.
 function write(d: Data) {
-  try { globalThis.localStorage?.setItem(KEY, JSON.stringify(d)); } catch { /* storage blocked: preview forgets on reload */ }
+  globalThis.localStorage?.setItem(KEY, JSON.stringify(d));
 }
 
 export function loadAll(): Data {

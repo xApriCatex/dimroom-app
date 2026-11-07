@@ -52,7 +52,8 @@ export function daysTouched(e: Entry, now: number): string[] {
   const end = Math.max(e.endAt ?? now, e.startAt);
   const keys: string[] = [];
   const d = new Date(startOfDay(e.startAt));
-  while (d.getTime() <= end) {
+  // An attack that ends exactly at midnight (22:00 to 00:00) does not touch the next day; the first day always counts.
+  while (d.getTime() < end || keys.length === 0) {
     keys.push(dateKey(d.getTime()));
     d.setDate(d.getDate() + 1); // calendar step, safe across clock changes
   }
@@ -104,6 +105,11 @@ export function entriesOn(entries: Entry[], key: string, now: number): Entry[] {
   return entries.filter(e => daysTouched(e, now).includes(key)).sort((a, b) => b.startAt - a.startAt);
 }
 
+/** The date an entry belongs to: a daily rating's own date (stable if the phone's time zone changes), else its start. */
+export function entryDayMs(e: Entry): number {
+  return e.kind === 'day' && e.day ? noonOf(e.day) : e.startAt;
+}
+
 /** "3 h 10 min", "45 min", "2 days 4 h". */
 export function duration(ms: number): string {
   const mins = Math.max(0, Math.round(ms / 60_000));
@@ -126,6 +132,14 @@ export function monthGrid(year: number, month: number): (string | null)[][] {
   const weeks: (string | null)[][] = [];
   for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
   return weeks;
+}
+
+/** Start and end for a headache added afterwards on a date: 12:00 to 14:00, or on today the two hours before now
+ *  (from midnight at the earliest), so it is never in the future and never zero minutes long when there is time for it. */
+export function pastAttackTimes(key: string, now: number): [number, number] {
+  if (key !== dateKey(now)) return [noonOf(key), noonOf(key) + 2 * HOUR];
+  const start = Math.max(startOfDay(now), Math.min(noonOf(key), now - 2 * HOUR));
+  return [start, Math.min(start + 2 * HOUR, now)];
 }
 
 export function newId(): string {

@@ -18,7 +18,17 @@ export function fromRow<T>(table: TableName, row: Record<string, unknown>): T {
   const o: Record<string, unknown> = {};
   for (const [f, c, k] of TABLES[table]) {
     const v = row[c];
-    o[f] = k === 'json' ? JSON.parse((v as string) || '[]') : k === 'bool' ? !!v : v;
+    o[f] = k === 'json' ? safeList(v) : k === 'bool' ? !!v : v;
   }
   return o as T;
+}
+
+/** A damaged list column reads as empty instead of stopping the whole diary from opening. */
+function safeList(v: unknown): unknown[] {
+  try {
+    const x = JSON.parse((v as string) || '[]');
+    return Array.isArray(x) ? x : [];
+  } catch {
+    return [];
+  }
 }
