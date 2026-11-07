@@ -1,7 +1,7 @@
 // Today: log a headache in two taps, or see and end the one that's running. Rate the day in daily mode.
-import { Redirect, router } from 'expo-router';
+import { Redirect, router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { EntryRow, fmtDay, fmtTime, openEntry } from '@/components/entry-row';
@@ -31,9 +31,14 @@ export default function Today() {
   }, [failing]);
   // Apple's rating prompt, only at a calm moment (src/lib/rate.ts); `due` changes only when a new count is reached.
   const due = d.settings.onboarded && !off && !failing ? rateDue(d, now).join() : '';
+  const focused = useRef(false);
+  useFocusEffect(useCallback(() => { focused.current = true; return () => { focused.current = false; }; }, []));
   useEffect(() => {
     if (!due) return;
-    askIfCalm(getData(), Date.now(), asked => { try { setSetting('rateAsked', asked); return isSaved('setting:rateAsked'); } catch { return false; } });
+    let live = true;
+    askIfCalm(getData, asked => { try { setSetting('rateAsked', asked); return isSaved('setting:rateAsked'); } catch { return false; } },
+      Date.now, () => live && focused.current);
+    return () => { live = false; };
   }, [due]);
   if (!d.settings.onboarded) return <Redirect href="/welcome" />;
 

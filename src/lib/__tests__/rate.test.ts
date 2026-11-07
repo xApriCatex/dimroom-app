@@ -47,10 +47,23 @@ test('a damaged "asked" setting is treated as nothing asked, not a crash', () =>
 
 test('marks first, then asks; asks nothing when the mark is not saved', async () => {
   const saved: number[][] = [];
-  await askIfCalm(diary(n(12)), NOW, a => { saved.push(a); return true; });
+  await askIfCalm(() => diary(n(12)), a => { saved.push(a); return true; }, () => NOW);
   expect(saved).toEqual([[3, 10]]);
   expect(mockAsked).toEqual([1]);
   mockAsked.length = 0;
-  await askIfCalm(diary(n(3)), NOW, () => false);
+  await askIfCalm(() => diary(n(3)), () => false, () => NOW);
+  expect(mockAsked).toEqual([]);
+});
+
+test('rechecks after the wait: a headache logged meanwhile, or leaving Today, cancels it', async () => {
+  const saved: number[][] = [];
+  let d = diary(n(3));
+  const p = askIfCalm(() => d, a => { saved.push(a); return true; }, () => NOW);
+  d = diary([...n(3), attack(9, null)]);
+  await p;
+  expect(saved).toEqual([]);
+  expect(mockAsked).toEqual([]);
+  await askIfCalm(() => diary(n(3)), a => { saved.push(a); return true; }, () => NOW, () => false);
+  expect(saved).toEqual([]);
   expect(mockAsked).toEqual([]);
 });

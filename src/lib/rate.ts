@@ -18,17 +18,25 @@ export function rateDue(d: Data, now: number): number[] {
   return ASK_AT.filter(n => attacks.length >= n && !asked.includes(n));
 }
 
-/** Marks the due counts as asked first (so a failed or slow prompt is never repeated), then asks iOS. A diary restored
- *  with 12 headaches is asked once, not twice. `save` returns false when the mark could not be stored: then nothing is
- *  asked, so the prompt can't come back on the next launch. */
-export async function askIfCalm(d: Data, now: number, save: (asked: number[]) => boolean): Promise<void> {
-  const due = rateDue(d, now);
-  if (!due.length) return;
-  const asked = Array.isArray(d.settings.rateAsked) ? d.settings.rateAsked : [];
-  if (!save([...asked, ...due])) return;
+/** Waits for Today to settle, then checks again on fresh data (a headache logged during the wait, or leaving Today,
+ *  cancels it). Marks the due counts as asked before asking (so a failed or slow prompt is never repeated): a diary
+ *  restored with 12 headaches is asked once, not twice. `save` returns false when the mark could not be stored: then
+ *  nothing is asked, so the prompt can't come back on the next launch. */
+export async function askIfCalm(
+  get: () => Data,
+  save: (asked: number[]) => boolean,
+  now: () => number = Date.now,
+  stillHere: () => boolean = () => true,
+): Promise<void> {
+  if (!rateDue(get(), now()).length) return;
   try {
     if (!(await StoreReview.isAvailableAsync())) return;
     await new Promise(r => setTimeout(r, 1500)); // let Today settle first
+    const d = get();
+    const due = rateDue(d, now());
+    if (!due.length || !stillHere()) return;
+    const asked = Array.isArray(d.settings.rateAsked) ? d.settings.rateAsked : [];
+    if (!save([...asked, ...due])) return;
     await StoreReview.requestReview();
   } catch {
     // A rating prompt is never worth an error message.
