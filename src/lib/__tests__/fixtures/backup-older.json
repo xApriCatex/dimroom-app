@@ -1,0 +1,16 @@
+{
+ "format": "dimroom-backup",
+ "version": 1,
+ "savedAt": "2026-06-01T09:00:00.000Z",
+ "entries": [
+  { "id": "a1", "kind": "attack", "startAt": 1780300800000, "severity": 2, "tags": [] }
+ ],
+ "medicines": [
+  { "id": "m1", "name": "Ibuprofen 400 mg" }
+ ],
+ "doses": [
+  { "id": "d1", "medicineId": "m1", "takenAt": 1780304400000 }
+ ],
+ "tags": [],
+ "settings": { "onboarded": true }
+}
