@@ -64,7 +64,7 @@ export default function Settings() {
         <Row label="Restore from a backup file" onPress={restore} />
         <Row label="Delete everything" danger onPress={wipe} />
       </Group>
-      <Muted>Everything stays on this phone: no account, no tracking, nothing sent anywhere. A backup file is the way to keep a copy or move to a new phone; save one now and then to Files or email it to yourself.</Muted>
+      <Muted>Your diary is kept on this phone, not on a server: no account, no tracking, and Dimroom sends none of it anywhere. Your phone's own backup may include it. A backup file is a copy you control, for keeping or moving to a new phone; save one now and then to Files or email it to yourself.</Muted>
 
       <H2>About</H2>
       <Muted>Dimroom is a diary. It records what you enter and lays it out clearly; it doesn't diagnose anything or give medical advice. Talk to your doctor about your treatment.</Muted>

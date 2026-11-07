@@ -38,7 +38,7 @@ export function EntryRow({ e, now, medicine }: { e: Entry; now: number; medicine
 const st = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingVertical: 12, minHeight: 52,
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line },
-  what: { fontFamily: F.sans, fontSize: 16, lineHeight: 21, color: C.text },
+  what: { fontFamily: F.sans, fontSize: 16, lineHeight: 21, color: C.text, fontVariant: ['tabular-nums'] },
   sub: { fontFamily: F.sans, fontSize: 14, lineHeight: 19, color: C.muted },
   stacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 8 },
   tag: { borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 },

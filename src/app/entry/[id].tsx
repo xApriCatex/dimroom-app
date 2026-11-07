@@ -6,7 +6,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { confirm } from '@/components/confirm';
 import { fmtDay } from '@/components/entry-row';
 import { TimeField } from '@/components/time-field';
-import { Body, Button, Card, Chip, Chips, Field, H2, HEADING_MAX, Muted, Screen } from '@/components/ui';
+import { Body, Button, Card, Chip, Chips, Field, H2, HEADING_MAX, Muted, NotFound, Screen } from '@/components/ui';
 import { dateKey, duration, entryDayMs, noonOf, ongoing, RELIEF_NAME, type Relief } from '@/lib/model';
 import {
   addDose, endAttack, removeDose, removeEntry, saveMedicine, toggleTag, updateDose, updateEntry, useData, useNow,
@@ -21,14 +21,7 @@ export default function EntryScreen() {
   const [adding, setAdding] = useState(false);
   const [newMed, setNewMed] = useState('');
 
-  if (!e) {
-    return (
-      <Screen>
-        <Muted>This entry was deleted.</Muted>
-        <Button label="Close" kind="quiet" onPress={() => router.back()} />
-      </Screen>
-    );
-  }
+  if (!e) return <NotFound message="This entry isn't in your diary. It may have been deleted." />;
 
   const isAttack = e.kind === 'attack';
   const doses = d.doses.filter(x => x.entryId === e.id).sort((a, b) => a.takenAt - b.takenAt);
@@ -64,6 +57,7 @@ export default function EntryScreen() {
           <Text style={st.doneText}>Done</Text>
         </Pressable>
       </View>
+      <Muted>Changes save as you make them.</Muted>
 
       {isAttack && (
         <Card>

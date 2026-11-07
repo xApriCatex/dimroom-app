@@ -29,5 +29,5 @@ export function TimeField({ label, value, onChange, min, max }: Props) {
 
 const st = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 52 },
-  label: { fontFamily: F.sans, fontSize: 17, color: C.text },
+  label: { fontFamily: F.sans, fontSize: 17, lineHeight: 23, color: C.text },
 });

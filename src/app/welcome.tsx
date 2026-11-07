@@ -21,7 +21,7 @@ export default function Welcome() {
       <Title>{step === 1 ? 'Welcome to Dimroom' : 'Your medicines'}</Title>
       {step === 1 ? (
         <>
-          <Body>A calm diary for headaches and migraine. No account, and everything stays on this phone.</Body>
+          <Body>A calm diary for headaches and migraine. No account, and your diary is kept on this phone, not on a server.</Body>
           <Card style={{ gap: 12 }}>
             <Body style={{ fontWeight: '600' }}>Do you get headache attacks, a daily headache, or both?</Body>
             <Button label="Attacks that start and stop" onPress={() => choose(false)} />

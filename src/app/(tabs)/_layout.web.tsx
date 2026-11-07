@@ -6,7 +6,7 @@ import { C } from '@/theme';
 export default function TabsLayout() {
   return (
     <Tabs screenOptions={{ headerShown: false, tabBarStyle: { backgroundColor: C.bg, borderTopColor: C.line },
-      tabBarActiveTintColor: C.text, tabBarInactiveTintColor: C.muted, tabBarIconStyle: { display: 'none' }, tabBarLabelStyle: { fontSize: 15, marginBottom: 14 } }}>
+      tabBarActiveTintColor: C.text, tabBarInactiveTintColor: C.muted, tabBarIconStyle: { display: 'none' }, tabBarLabelStyle: { fontSize: 15, lineHeight: 20, marginBottom: 14 } }}>
       <Tabs.Screen name="index" options={{ title: 'Today' }} />
       <Tabs.Screen name="calendar" options={{ title: 'Calendar' }} />
       <Tabs.Screen name="report" options={{ title: 'Report' }} />

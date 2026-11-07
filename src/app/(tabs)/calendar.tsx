@@ -109,7 +109,7 @@ const st = StyleSheet.create({
   empty: { backgroundColor: 'transparent', borderColor: C.line, borderWidth: 1 },
   today: { borderStyle: 'dashed', borderColor: C.muted, borderWidth: 2 },
   picked: { borderStyle: 'solid', borderColor: C.text, borderWidth: 2 },
-  dayText: { fontFamily: F.sans, fontSize: 16, lineHeight: 21, fontWeight: '600' },
+  dayText: { fontFamily: F.sans, fontSize: 16, lineHeight: 21, fontWeight: '600', fontVariant: ['tabular-nums'] },
   legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 6, justifyContent: 'center' },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   swatch: { width: 14, height: 14, borderRadius: 4 },
