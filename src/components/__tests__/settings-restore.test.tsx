@@ -2,7 +2,7 @@
 // nothing, and the entry count it asks about is read when the question is asked, not when the screen last drew.
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 
-import Settings from '@/app/settings';
+import Settings, { restoreBackup } from '@/app/settings';
 
 const mockPick = jest.fn();
 const mockConfirm = jest.fn();
@@ -29,22 +29,23 @@ test('rule 41e: a second Restore tap while the first is still open does nothing'
   let give!: (t: string) => void;
   mockPick.mockImplementation(() => new Promise(r => { give = r; }));
   mockConfirm.mockResolvedValue(true);
-  const s = render(<Settings />);
-  fireEvent.press(s.getByText('Restore from a backup file'));
-  fireEvent.press(s.getByText('Restore from a backup file'));
+  const first = restoreBackup();
+  void restoreBackup(); // a second tap while the picker is open
   expect(mockPick).toHaveBeenCalledTimes(1);
   give(backup);
-  await waitFor(() => expect(mockReplace).toHaveBeenCalledTimes(1));
-  fireEvent.press(s.getByText('Restore from a backup file')); // finished, so a new restore can start
+  await first;
+  expect(mockReplace).toHaveBeenCalledTimes(1);
+  mockPick.mockResolvedValue(null);
+  await restoreBackup(); // finished, so a new restore can start
   expect(mockPick).toHaveBeenCalledTimes(2);
 });
 
 test('rule 41e and 41g: the question counts the diary as it is now, and says how many details were filled in', async () => {
   mockPick.mockReset().mockResolvedValue(backup);
   mockConfirm.mockReset().mockResolvedValue(false);
-  const s = render(<Settings />);
+  const s = await render(<Settings />);
   mockDiary.entries = [{ id: 'a' }, { id: 'b' }]; // changed after the screen drew
-  fireEvent.press(s.getByText('Restore from a backup file'));
+  await fireEvent.press(s.getByText('Restore from a backup file'));
   await waitFor(() => expect(mockConfirm).toHaveBeenCalled());
   const msg = mockConfirm.mock.calls[0][1] as string;
   expect(msg).toContain('(2 entries)');

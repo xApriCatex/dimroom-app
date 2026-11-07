@@ -1,7 +1,6 @@
 // Settings: modes, lists, getting data out and back in, and deleting it.
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
-import { useRef } from 'react';
 import { Linking } from 'react-native';
 
 import { confirm, notify } from '@/components/confirm';
@@ -14,31 +13,33 @@ import { usePlus } from '@/lib/plus';
 import { SITE } from '@/lib/plus-common';
 import { deleteEverything, getData, readyToExport, replaceAllData, setSetting, useData } from '@/lib/store';
 
+// One restore at a time (rule 40a): a second tap while the picker or the question is open does nothing. The entry
+// count in the question is read when it is asked (rule 41e), and filled-in details are counted (rule 41g).
+let restoring = false;
+export async function restoreBackup() {
+  if (restoring) return;
+  restoring = true;
+  try {
+    const text = await pickText();
+    if (!text) return;
+    const { data: next, filled } = readBackup(text);
+    const fills = filled ? ` ${filled} missing ${filled === 1 ? 'detail is' : 'details are'} filled in with Dimroom's usual value.` : '';
+    if (await confirm('Restore this backup?', `It has ${next.entries.length} entries. It replaces everything in Dimroom now (${getData().entries.length} entries).${fills}`, 'Restore')) {
+      if (replaceAllData(next)) notify('Restored', `${next.entries.length} entries are back.${fills}`);
+      else notify("Couldn't restore", "Dimroom couldn't write to this phone's storage (it may be full), so nothing was changed. Your diary is as it was.");
+    }
+  } catch (err) {
+    notify("Couldn't restore", (err as Error).message);
+  } finally {
+    restoring = false;
+  }
+}
+
 export default function Settings() {
   const d = useData();
   const n = d.entries.length;
   const plus = usePlus();
 
-  // One restore at a time (rule 40a): a second tap while the picker or the question is open does nothing.
-  const restoring = useRef(false);
-  const restore = async () => {
-    if (restoring.current) return;
-    restoring.current = true;
-    try {
-      const text = await pickText();
-      if (!text) return;
-      const { data: next, filled } = readBackup(text);
-      const fills = filled ? ` ${filled} missing ${filled === 1 ? 'detail is' : 'details are'} filled in with Dimroom's usual value.` : '';
-      if (await confirm('Restore this backup?', `It has ${next.entries.length} entries. It replaces everything in Dimroom now (${getData().entries.length} entries).${fills}`, 'Restore')) {
-        if (replaceAllData(next)) notify('Restored', `${next.entries.length} entries are back.${fills}`);
-        else notify("Couldn't restore", "Dimroom couldn't write to this phone's storage (it may be full), so nothing was changed. Your diary is as it was.");
-      }
-    } catch (err) {
-      notify("Couldn't restore", (err as Error).message);
-    } finally {
-      restoring.current = false;
-    }
-  };
   const exportAs = (what: string, make: () => string, name: string, type: string) => {
     if (readyToExport(what)) shareText(make(), `${name} ${dateKey(Date.now())}.${type === 'text/csv' ? 'csv' : 'json'}`, type);
   };
@@ -73,7 +74,7 @@ export default function Settings() {
       <Group>
         <Row label="Export as a spreadsheet" onPress={() => exportAs('export', () => toCsv(getData()), 'Dimroom export', 'text/csv')} />
         <Row label="Save a backup file" onPress={() => exportAs('save a backup', () => toBackup(getData()), 'Dimroom backup', 'application/json')} />
-        <Row label="Restore from a backup file" onPress={restore} />
+        <Row label="Restore from a backup file" onPress={restoreBackup} />
         <Row label="Delete everything" danger onPress={wipe} />
       </Group>
       <Muted>Your diary is kept on this phone, not on a server: no account, no tracking, and Dimroom sends none of it anywhere. Your phone's own backup may include it. A backup file is a copy you control, for keeping or moving to a new phone; save one now and then to Files or email it to yourself.</Muted>
