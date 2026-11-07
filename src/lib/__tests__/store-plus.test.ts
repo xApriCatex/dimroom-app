@@ -240,6 +240,9 @@ describe('Dimroom Plus on the phone', () => {
 
 // ---------------- checklist pass, 7 Nov 2026 ----------------
 describe('checklist pass', () => {
+  // startPlus and useNow start intervals; fake ones end with the test instead of keeping jest from exiting.
+  beforeEach(() => jest.useFakeTimers({ doNotFake: ['setTimeout', 'nextTick', 'setImmediate', 'queueMicrotask'] }));
+  afterEach(() => jest.useRealTimers());
   test('rule 10: an older "not subscribed" answer that arrives late does not lock a purchase that just went through', async () => {
     let answerOld!: (v: { productId: string; isActive: boolean }[]) => void;
     const subs = jest.fn(async () => active());
