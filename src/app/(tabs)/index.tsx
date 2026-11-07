@@ -8,7 +8,8 @@ import { EntryRow, fmtDay, fmtTime, openEntry } from '@/components/entry-row';
 import { Body, Button, Card, Chip, Chips, H2, HEADING_MAX, Muted, Screen, Stats } from '@/components/ui';
 import { dailyRating, dateKey, duration, medicineDays, monthSummary, ongoing } from '@/lib/model';
 import { usePlus } from '@/lib/plus';
-import { endAttack, rateDay, undoDelete, updateEntry, useData, useNow, useRecentlyDeleted, useSavingIsOff, useUnsaved } from '@/lib/store';
+import { askIfCalm, rateDue } from '@/lib/rate';
+import { endAttack, getData, isSaved, rateDay, setSetting, undoDelete, updateEntry, useData, useNow, useRecentlyDeleted, useSavingIsOff, useUnsaved } from '@/lib/store';
 import { C, F, SEV, SEV_NAME, SEV_TEXT } from '@/theme';
 
 const headFmt = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -28,6 +29,12 @@ export default function Today() {
   useEffect(() => {
     if (failing && Platform.OS !== 'android') AccessibilityInfo.announceForAccessibility("A change is not saved yet: this phone's storage refused it. Dimroom keeps trying.");
   }, [failing]);
+  // Apple's rating prompt, only at a calm moment (src/lib/rate.ts); `due` changes only when a new count is reached.
+  const due = d.settings.onboarded && !off && !failing ? rateDue(d, now).join() : '';
+  useEffect(() => {
+    if (!due) return;
+    askIfCalm(getData(), Date.now(), asked => { try { setSetting('rateAsked', asked); return isSaved('setting:rateAsked'); } catch { return false; } });
+  }, [due]);
   if (!d.settings.onboarded) return <Redirect href="/welcome" />;
 
   const { entries, doses, medicines, settings } = d;

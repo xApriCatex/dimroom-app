@@ -102,6 +102,9 @@ export function useUnsaved(): ReadonlySet<string> {
   return useSyncExternalStore(subscribe, () => unsaved, () => unsaved);
 }
 
+/** True once a row ("setting:rateAsked") is on the phone: not waiting in the unsaved queue, and saving is on. */
+export const isSaved = (key: string) => !unreadable && !pending.has(key);
+
 /** True while the diary on the phone could not be read and saving is off. */
 export const savingIsOff = () => unreadable;
 
