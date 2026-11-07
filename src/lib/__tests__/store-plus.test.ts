@@ -34,6 +34,9 @@ function loadStore(opts: { failWrites?: boolean; loadThrows?: boolean } = {}) {
 }
 
 describe('the diary store', () => {
+  // A failed save starts the half-minute retry; fake timers keep it from outliving the test.
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
   test('fix: when the phone storage is full the change stays on screen, the app does not crash, and the user is told once', () => {
     const { store, notify } = loadStore({ failWrites: true });
     expect(() => store.startAttack(2)).not.toThrow();
@@ -368,6 +371,7 @@ describe('Codex review', () => {
     let store!: Store;
     expect(() => jest.isolateModules(() => {
       jest.doMock('expo-sqlite', () => ({ openDatabaseSync: () => { throw new Error('unable to open database file'); } }));
+      jest.doMock('../db', () => jest.requireActual('../db.native')); // undo loadStore's stand-in
       jest.doMock('@/components/confirm', () => ({ notify, confirm: jest.fn() }));
       store = require('../store'); // the real phone storage module, over the failing SQLite
     })).not.toThrow();
