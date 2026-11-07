@@ -80,6 +80,7 @@ export function Chip({ label, on, onPress, bg, color, flex }: { label: string; o
       onPress={() => { tap(); onPress(); }}
       accessibilityRole="checkbox"
       accessibilityState={{ checked: on }}
+      aria-checked={on}
       accessibilityLabel={label}
       style={({ pressed }) => [st.chip, flex && (big ? { flexGrow: 1 } : st.chipFlex), on && { backgroundColor: bg ?? C.accent, borderColor: bg ?? C.accent }, pressed && { opacity: 0.75 }]}>
       <Text style={[st.chipText, on && { color: color ?? C.accentText }]} numberOfLines={flex && !big ? 1 : undefined} adjustsFontSizeToFit={flex && !big} minimumFontScale={0.75}>{label}</Text>
