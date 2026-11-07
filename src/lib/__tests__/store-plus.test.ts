@@ -218,14 +218,14 @@ describe('checklist pass', () => {
   test('rule 11: "now" is read again the moment the app comes back, not up to a minute later', async () => {
     const handlers: ((s: string) => void)[] = [];
     let store!: Store;
-    let rntl!: typeof import('@testing-library/react-native');
+    let rntl!: typeof import('@testing-library/react-native/pure');
     jest.isolateModules(() => {
       jest.doMock('../db', () => ({ loadAll: () => { throw new Error('none'); }, put: jest.fn(), del: jest.fn(), putSetting: jest.fn(), replaceAll: jest.fn() }));
       jest.doMock('@/components/confirm', () => ({ notify: jest.fn(), confirm: jest.fn() }));
       const rn = require('react-native');
       jest.spyOn(rn.AppState, 'addEventListener').mockImplementation(((_: string, h: (s: string) => void) => { handlers.push(h); return { remove() {} }; }) as never);
       store = require('../store');
-      rntl = require('@testing-library/react-native');
+      rntl = require('@testing-library/react-native/pure');
     });
     const spy = jest.spyOn(Date, 'now').mockReturnValue(Date.UTC(2026, 10, 7, 23, 59));
     const h = await rntl.renderHook(() => store.useNow(60_000));
@@ -238,12 +238,12 @@ describe('checklist pass', () => {
 
   test('rule 29: the Undo bar is read as state, so it goes the moment Undo is pressed and comes the moment an entry is deleted', async () => {
     let store!: Store;
-    let rntl!: typeof import('@testing-library/react-native');
+    let rntl!: typeof import('@testing-library/react-native/pure');
     jest.isolateModules(() => {
       jest.doMock('../db', () => ({ loadAll: () => { throw new Error('none'); }, put: jest.fn(), del: jest.fn(), putSetting: jest.fn(), replaceAll: jest.fn() }));
       jest.doMock('@/components/confirm', () => ({ notify: jest.fn(), confirm: jest.fn() }));
       store = require('../store');
-      rntl = require('@testing-library/react-native');
+      rntl = require('@testing-library/react-native/pure');
     });
     const e = store.startAttack(2, Date.now() - 3_600_000, Date.now() - 60_000);
     const now = Date.now();

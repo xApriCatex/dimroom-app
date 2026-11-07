@@ -30,7 +30,8 @@ export default function Medicines() {
               onChangeText={t => { const v = parseInt(t.replace(/\D/g, ''), 10); saveMedicine({ ...m, limitDays: v > 0 && v <= 31 ? v : null }); }}
               accessibilityLabel={`Monthly limit in days for ${m.name}`} />
           </View>
-          <SwitchRow label="Show when adding medicine" value={!m.hidden} onChange={v => saveMedicine({ ...m, hidden: !v })} />
+          <SwitchRow label="Show when adding medicine" value={!m.hidden} onChange={v => saveMedicine({ ...m, hidden: !v })}
+            hint={m.hidden ? 'Hidden from the list only. Its doses stay in your history, totals, report and export.' : undefined} />
         </Card>
       ))}
       <Card>

@@ -27,7 +27,8 @@ export default function Today() {
   const todayKey = dateKey(now);
   const rating = dailyRating(entries, todayKey);
   const recent = [...entries].sort((a, b) => b.startAt - a.startAt).filter(e => e !== live).slice(0, 5);
-  const limited = plus ? medicines.filter(x => !x.hidden && x.limitDays) : [];
+  // A medicine hidden from the add list still shows its count while it has days this month (hiding never drops a count).
+  const limited = plus ? medicines.filter(x => x.limitDays && (!x.hidden || medicineDays(doses, x.id, y, m) > 0)) : [];
 
   return (
     <Screen>
