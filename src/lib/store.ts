@@ -1,5 +1,6 @@
 // The diary in memory, mirrored to storage on every change. Screens read it with useData() and refresh by themselves.
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { AppState } from 'react-native';
 
 import { notify } from '@/components/confirm';
 
@@ -61,12 +62,14 @@ export function getData(): Data {
   return data;
 }
 
-/** Current time, refreshed every `everyMs` so running timers stay right. */
+/** Current time, refreshed every `everyMs` so running timers stay right, and at once when the app comes back, so
+ *  "today" is never yesterday after the phone sat locked overnight. */
 export function useNow(everyMs = 30_000): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), everyMs);
-    return () => clearInterval(t);
+    const back = AppState.addEventListener('change', s => { if (s === 'active') setNow(Date.now()); });
+    return () => { clearInterval(t); back.remove(); };
   }, [everyMs]);
   return now;
 }

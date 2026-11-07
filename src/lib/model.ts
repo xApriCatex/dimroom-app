@@ -17,6 +17,8 @@ export type Medicine = { id: string; name: string; limitDays: number | null; hid
 export type Relief = 'good' | 'partial' | 'none' | null;
 export type Dose = { id: string; entryId: string | null; medicineId: string; takenAt: number; relief: Relief };
 export type Tag = { id: string; type: 'symptom' | 'trigger'; label: string; hidden: boolean; sort: number };
+/** A link's list name, checked: only these two lists exist (a junk link opens "not found", never a half-working list). */
+export const isTagType = (v: unknown): v is Tag['type'] => v === 'symptom' || v === 'trigger';
 export type Settings = { onboarded: boolean; dailyMode: boolean; haptics: boolean; reportNotes: string; reportMonths: number };
 export type Data = { entries: Entry[]; medicines: Medicine[]; doses: Dose[]; tags: Tag[]; settings: Settings };
 
