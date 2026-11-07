@@ -7,7 +7,10 @@ export type ReportData = {
   attacks: Entry[]; medianHours: number | null;
   months: { label: string; key: string; days: number; headache: number; severe: number; medicine: number; longestH: number }[];
   medicines: { name: string; doses: number; days: number; perMonth: number; good: number; partial: number; none: number; limit: number | null }[];
+  /** Counted on headache entries ("n of N attacks"). */
   symptoms: [string, number][]; triggers: [string, number][];
+  /** Counted on daily ratings in the period ("n of N rated days"), kept apart so neither count is mixed with the other. */
+  ratedDays: number; daySymptoms: [string, number][]; dayTriggers: [string, number][];
   calendar: { label: string; cells: { key: string; sev: number; med: boolean; inside: boolean }[] }[];
   severity: Map<string, number>;
 };
@@ -69,9 +72,10 @@ export function reportData(d: Data, months: number, now: number): ReportData {
     };
   }).filter(m => m.doses > 0);
 
-  const count = (type: 'symptom' | 'trigger') => {
+  const rated = d.entries.filter(e => e.kind === 'day' && e.day !== null && inKey(e.day));
+  const count = (type: 'symptom' | 'trigger', from: Entry[] = attacks) => {
     const c = new Map<string, number>();
-    for (const a of attacks) for (const id of a.tags) {
+    for (const a of from) for (const id of a.tags) {
       const t = d.tags.find(x => x.id === id);
       if (t?.type === type) c.set(t.label, (c.get(t.label) ?? 0) + 1);
     }
@@ -83,7 +87,8 @@ export function reportData(d: Data, months: number, now: number): ReportData {
     headacheDaysPerMonth: perMonth(hd.length), severeDaysPerMonth: perMonth(hd.filter(([, s]) => s === 3).length),
     medicineDaysPerMonth: perMonth(medDays.size), attacks,
     medianHours: lens.length ? Math.round((lens[Math.floor((lens.length - 1) / 2)] + lens[Math.floor(lens.length / 2)]) / 2) : null,
-    months: monthsOut, medicines, symptoms: count('symptom'), triggers: count('trigger'), calendar, severity: sev,
+    months: monthsOut, medicines, symptoms: count('symptom'), triggers: count('trigger'),
+    ratedDays: rated.length, daySymptoms: count('symptom', rated), dayTriggers: count('trigger', rated), calendar, severity: sev,
   };
 }
 
@@ -115,7 +120,13 @@ export function reportHtml(d: Data, r: ReportData, notes: string): string {
     const syms = a.tags.map(id => tagName(id, 'symptom')).filter(Boolean).join(', ') || '-';
     return `<tr><td>${dayFmt.format(a.startAt)}</td><td>${timeFmt.format(a.startAt)}</td><td>${a.endAt ? duration(a.endAt - a.startAt) : 'ongoing'}</td><td>${SEV_WORD[a.severity]}</td><td>${esc(syms)}</td><td>${meds}</td></tr>`;
   }).join('');
-  const list = (items: [string, number][]) => items.map(([k, n]) => `<tr><td>${esc(k)}</td><td class="r">${n} of ${r.attacks.length} attacks</td></tr>`).join('') || '<tr><td>None recorded</td></tr>';
+  // Symptoms and triggers are counted on headache entries; daily ratings get their own line, so an empty attack count never
+  // reads as "none recorded" when the daily ratings carry them.
+  const onDays = r.daySymptoms.length + r.dayTriggers.length > 0;
+  const list = (items: [string, number][]) => items.map(([k, n]) => `<tr><td>${esc(k)}</td><td class="r">${n} of ${r.attacks.length} attacks</td></tr>`).join('')
+    || `<tr><td>${onDays ? 'None on headache entries' : 'None recorded'}</td></tr>`;
+  const dayList = (items: [string, number][]) => items.map(([k, n]) => `${esc(k)} ${n} of ${r.ratedDays}`).join(', ') || 'none';
+  const dayLine = onDays ? `<p><b>On daily ratings</b> (${r.ratedDays} rated ${r.ratedDays === 1 ? 'day' : 'days'}): symptoms ${dayList(r.daySymptoms)}; possible triggers ${dayList(r.dayTriggers)}.</p>` : '';
   const head = `<div class="hd"><h1>Headache diary summary</h1><p>${period}</p></div>`;
   const foot = (p: number) => `<div class="ft"><span>Recorded by the patient in Dimroom. A diary, not a diagnosis.</span><span>Part ${p} of 2</span></div>`;
 
@@ -147,7 +158,8 @@ table.cal { border-collapse: separate; border-spacing: 2pt; width: auto; } .cal 
 ${rows(r.months.map(m => [m.label, m.headache, m.severe, m.medicine, m.longestH ? `${m.longestH} h` : '-']))}</table>
 <h2>Medicine (as entered by the patient)</h2>${r.medicines.length ? `<table><tr><th>Medicine</th><th>Doses</th><th>Days used</th><th>Days a month</th><th>Patient's own monthly limit</th><th>Relief reported</th></tr>
 ${rows(r.medicines.map(m => [m.name, m.doses, m.days, m.perMonth, m.limit ? `${m.limit} days` : '-', `${m.good} helped, ${m.partial} a bit, ${m.none} didn't`]))}</table>` : '<p>No medicine recorded.</p>'}
-<div class="two"><div><h2>Possible triggers (patient's notes)</h2><table>${list(r.triggers)}</table></div><div><h2>Symptoms</h2><table>${list(r.symptoms)}</table></div></div>
+<div class="two"><div><h2>Possible triggers (patient's notes, from headache entries)</h2><table>${list(r.triggers)}</table></div><div><h2>Symptoms (from headache entries)</h2><table>${list(r.symptoms)}</table></div></div>
+${dayLine}
 ${foot(1)}</div>
 <div class="page">${head}
 <h2>Attack log${r.attacks.length > MAX_LOG ? ` (latest ${MAX_LOG} of ${r.attacks.length})` : ''}</h2><table class="log"><tr><th>Date</th><th>Start</th><th>Length</th><th>Peak</th><th>Symptoms</th><th>Medicine taken</th></tr>${log || '<tr><td colspan="6">No attacks recorded in this period.</td></tr>'}</table>
