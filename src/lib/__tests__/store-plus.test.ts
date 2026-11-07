@@ -250,7 +250,6 @@ describe('checklist pass', () => {
     const h = await rntl.renderHook(() => store.useRecentlyDeleted(now));
     expect(h.result.current).toBeNull();
     await rntl.act(async () => store.removeEntry(e.id));
-    console.log("DBG", now, Date.now(), JSON.stringify(h.result.current), store.useData === undefined);
     expect(h.result.current?.entry.id).toBe(e.id);
     await rntl.act(async () => store.undoDelete());
     expect(h.result.current).toBeNull();
