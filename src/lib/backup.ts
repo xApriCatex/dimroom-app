@@ -1,5 +1,5 @@
 // The backup file: everything in the diary as one JSON file the user keeps (Files, email, wherever they like).
-import { type Data, DEFAULT_SETTINGS } from './model';
+import { type Data, DAY, DEFAULT_SETTINGS, dateKey, noonOf, startOfDay } from './model';
 
 const FORMAT = 'dimroom-backup';
 
@@ -8,13 +8,13 @@ export function toBackup(d: Data): string {
 }
 
 /** Reads a backup file; throws a plain-English message if it isn't one. */
-export function fromBackup(text: string): Data {
-  return readBackup(text).data;
+export function fromBackup(text: string, now = Date.now()): Data {
+  return readBackup(text, now).data;
 }
 
 /** Reads a backup file and counts every detail it had to fill in with the app's usual value (rule 41g), so the restore
  *  can say so before anything is replaced. */
-export function readBackup(text: string): { data: Data; filled: number } {
+export function readBackup(text: string, now = Date.now()): { data: Data; filled: number } {
   let o: Record<string, unknown>;
   try { o = JSON.parse(text); } catch { throw new Error("That file isn't a Dimroom backup."); }
   if (!o || o.format !== FORMAT || !Array.isArray(o.entries)) throw new Error("That file isn't a Dimroom backup.");
@@ -29,7 +29,8 @@ export function readBackup(text: string): { data: Data; filled: number } {
   };
   const optText = (v: unknown) => v === undefined || typeof v === 'string';
   const optBool = (v: unknown) => v === undefined || typeof v === 'boolean';
-  const isDate = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+  // A real calendar date (not 2026-02-30), the same check the calendar applies when a day is picked.
+  const isDate = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && dateKey(noonOf(v)) === v;
   const time = (v: unknown) => typeof v === 'number' && v > Date.UTC(1990, 0) && v < Date.UTC(2200, 0); // a real date, not 1e30
   if (o.version !== 1 || (o.settings !== undefined && (typeof o.settings !== 'object' || o.settings === null))) damaged();
   // A setting of the wrong kind (a report period of "abc") would stop screens from opening, so it is damage too.
@@ -40,13 +41,20 @@ export function readBackup(text: string): { data: Data; filled: number } {
     && (r.limitDays === null || r.limitDays === undefined || (Number.isInteger(r.limitDays) && (r.limitDays as number) >= 1 && (r.limitDays as number) <= 31)));
   rows('tags', r => (r.type === 'symptom' || r.type === 'trigger') && typeof r.label === 'string' && optBool(r.hidden));
   const entries = rows('entries', r => (r.kind === 'attack' || (r.kind === 'day' && isDate(r.day))) && time(r.startAt)
-    && (r.endAt === null || r.endAt === undefined || time(r.endAt)) && [0, 1, 2, 3].includes(r.severity as number)
+    && (r.endAt === null || r.endAt === undefined || (time(r.endAt) && (r.endAt as number) >= (r.startAt as number))) && [0, 1, 2, 3].includes(r.severity as number)
     && (r.kind === 'day' || r.severity !== 0) && optText(r.notes) && Array.isArray(r.tags) && r.tags.every(t => typeof t === 'string'));
   const medIds = new Set(medicines.map(m => m.id));
   const entryIds = new Set(entries.map(e => e.id));
   rows('doses', r => typeof r.medicineId === 'string' && medIds.has(r.medicineId) && time(r.takenAt)
     && (r.entryId === null || r.entryId === undefined || (typeof r.entryId === 'string' && entryIds.has(r.entryId)))
     && (r.relief === null || r.relief === undefined || ['good', 'partial', 'none'].includes(r.relief as string)));
+  // The same date rules as entering by hand (rule 41k): nothing after today. An attack can't start, end or have a dose in
+  // the future, and a day can't be rated before it comes. The end of today is the limit, so a slightly fast clock is fine.
+  const endOfToday = startOfDay(now) + DAY;
+  const late = (v: unknown) => typeof v === 'number' && v >= endOfToday;
+  const future = entries.filter(e => late(e.startAt) || late(e.endAt) || (e.kind === 'day' && (e.day as string) > dateKey(now))).length
+    + (o.doses as Record<string, unknown>[]).filter(x => late(x.takenAt)).length;
+  if (future) throw new Error(`That backup has ${future} ${future === 1 ? 'entry' : 'entries'} dated after today (${dateKey(now)}), which Dimroom doesn't allow, so it wasn't restored. Check the date on this phone. Nothing was changed.`);
   // Optional fields an older or hand-edited file left out get the values the app itself would write, and each one is counted.
   let filled = 0;
   const missing = (r: Record<string, unknown>, keys: string[]) => { filled += keys.filter(k => r[k] === undefined).length; };

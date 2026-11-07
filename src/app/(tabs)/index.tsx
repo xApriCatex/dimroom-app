@@ -1,7 +1,8 @@
 // Today: log a headache in two taps, or see and end the one that's running. Rate the day in daily mode.
 import { Redirect, router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect } from 'react';
+import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { EntryRow, fmtDay, fmtTime, openEntry } from '@/components/entry-row';
 import { Body, Button, Card, Chip, Chips, H2, HEADING_MAX, Muted, Screen, Stats } from '@/components/ui';
@@ -19,6 +20,14 @@ export default function Today() {
   const deleted = useRecentlyDeleted(now);
   const off = useSavingIsOff();
   const unsaved = useUnsaved();
+  // Rule 41l: VoiceOver ignores live regions and role="alert", so the Undo card and the not-saved warning are spoken when
+  // they appear (once per delete, and once each time saving starts failing).
+  const deletedAt = deleted?.at;
+  const failing = unsaved.size > 0;
+  useEffect(() => { if (deletedAt && Platform.OS !== 'android') AccessibilityInfo.announceForAccessibility('Entry deleted. Undo is available.'); }, [deletedAt]);
+  useEffect(() => {
+    if (failing && Platform.OS !== 'android') AccessibilityInfo.announceForAccessibility("A change is not saved yet: this phone's storage refused it. Dimroom keeps trying.");
+  }, [failing]);
   if (!d.settings.onboarded) return <Redirect href="/welcome" />;
 
   const { entries, doses, medicines, settings } = d;
@@ -73,7 +82,7 @@ export default function Today() {
 
       {unsaved.size > 0 && (
         <Card>
-          <Muted style={{ color: C.text }} accessibilityRole="alert">
+          <Muted style={{ color: C.text }} accessibilityRole="alert" accessibilityLiveRegion="polite">
             {unsaved.size === 1 ? '1 change is' : `${unsaved.size} changes are`} not saved yet: this phone's storage refused it. Dimroom keeps trying. Freeing some space on the phone helps.
           </Muted>
         </Card>

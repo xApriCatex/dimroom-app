@@ -44,3 +44,26 @@ describe('backup checks', () => {
     expect(tryWith({})().doses).toHaveLength(1);
   });
 });
+
+describe('rule 41k: a restore applies the same date rules as entering by hand', () => {
+  const now = at(2026, 11, 7, 9);
+  const dayEntry = (day: string): Entry => ({ id: 'd' + day, kind: 'day', startAt: at(+day.slice(0, 4), +day.slice(5, 7), 1), endAt: null, severity: 1, day, notes: '', tags: [], createdAt: 1, updatedAt: 1 });
+  const file = (entries: Entry[], doses: Data['doses'] = []) => toBackup(data({ entries, doses, medicines: [{ id: 'm', name: 'Ibuprofen', limitDays: null, hidden: false, sort: 0 }] }));
+  test('an attack starting tomorrow is refused in plain words', () => {
+    expect(() => fromBackup(file([attack('a', at(2026, 11, 8, 10), 1)]), now)).toThrow(/1 entry dated after today \(2026-11-07\)/);
+  });
+  test('a dose taken next week is refused', () => {
+    expect(() => fromBackup(file([attack('a', at(2026, 11, 1), 1)], [{ id: 'x', medicineId: 'm', takenAt: at(2026, 11, 14), entryId: null, relief: null }]), now)).toThrow(/after today/);
+  });
+  test('an attack that ends before it starts is refused', () => {
+    expect(() => fromBackup(file([{ ...attack('a', at(2026, 11, 1), 1), endAt: at(2026, 10, 31) }]), now)).toThrow('damaged');
+  });
+  test('a day that does not exist (30 February) or a day rated before it comes is refused', () => {
+    expect(() => fromBackup(file([dayEntry('2026-02-30')]), now)).toThrow('damaged');
+    expect(() => fromBackup(file([dayEntry('2026-11-08')]), now)).toThrow(/after today/);
+  });
+  test('an attack still going today and a day rated today are accepted', () => {
+    const d = fromBackup(file([{ ...attack('a', at(2026, 11, 7, 6), 1), endAt: null }, dayEntry('2026-11-07')]), now);
+    expect(d.entries).toHaveLength(2);
+  });
+});
