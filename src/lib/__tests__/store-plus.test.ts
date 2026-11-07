@@ -46,6 +46,37 @@ describe('the diary store', () => {
     expect(s.getData().entries).toEqual([]);
   });
 
+  test('rule 41a: a diary that could not be read is not treated as empty: nothing is saved over it until a read works', () => {
+    const { store, db, notify } = loadStore({ loadThrows: true });
+    expect(store.savingIsOff()).toBe(true);
+    expect(db.put).not.toHaveBeenCalled(); // no starter symptoms written over the unread diary
+    store.startAttack(2);
+    store.setSetting('haptics', false);
+    store.saveMedicine({ name: 'Ibuprofen' });
+    expect(db.put).not.toHaveBeenCalled();
+    expect(db.putSetting).not.toHaveBeenCalled();
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify.mock.calls[0][0]).toBe('Not saving');
+    expect(store.retryRead()).toBe(false); // still unreadable: still off
+    expect(store.savingIsOff()).toBe(true);
+    db.loadAll.mockImplementation(() => ({ entries: [], medicines: [], doses: [], tags: [{ id: 't1', type: 'symptom', label: 'Nausea', hidden: false, sort: 0 }],
+      settings: { onboarded: true, dailyMode: false, haptics: true, reportNotes: '', reportMonths: 3 } }));
+    expect(store.retryRead()).toBe(true);
+    expect(store.savingIsOff()).toBe(false);
+    expect(store.getData().tags.map(t => t.label)).toEqual(['Nausea']); // the real diary, not the unsaved stand-in
+    store.startAttack(3);
+    expect(db.put).toHaveBeenCalledTimes(1);
+  });
+
+  test('rule 41a: restoring a backup is a deliberate replacement, so it is allowed and switches saving back on', () => {
+    const { store, db } = loadStore({ loadThrows: true });
+    store.replaceAllData({ entries: [], medicines: [], doses: [], tags: [], settings: { onboarded: true, dailyMode: false, haptics: true, reportNotes: '', reportMonths: 3 } });
+    expect(db.replaceAll).toHaveBeenCalledTimes(1);
+    expect(store.savingIsOff()).toBe(false);
+    store.startAttack(1);
+    expect(db.put).toHaveBeenCalledTimes(1);
+  });
+
   test('fix: typing a medicine already on the list (other case) reuses it, unhiding it if hidden', () => {
     const { store } = loadStore();
     const a = store.saveMedicine({ name: 'Sumatriptan' });
@@ -215,12 +246,52 @@ describe('checklist pass', () => {
     expect(peek(plus).status).toBe('plus');
   });
 
+  test('rule 41b: an older check that fails late changes nothing while a newer one is still asking', async () => {
+    let failOld!: (e: Error) => void;
+    let answerNew!: (v: { productId: string; isActive: boolean }[]) => void;
+    const subs = jest.fn()
+      .mockImplementationOnce(() => new Promise((_, no) => { failOld = no; }))
+      .mockImplementationOnce(() => new Promise(r => { answerNew = r; }));
+    const { plus } = loadPlus({ initConnection: jest.fn(async () => true), getActiveSubscriptions: subs, fetchProducts: jest.fn(async () => []) });
+    const old = plus.refreshPlus();
+    const fresh = plus.refreshPlus();
+    failOld(new Error('offline'));
+    await old;
+    expect(peek(plus).status).toBe('checking'); // was 'free': a subscriber briefly shown as locked out
+    answerNew(active());
+    await fresh;
+    expect(peek(plus).status).toBe('plus');
+  });
+
+  test('rule 41b: a purchase landing invalidates a check asked before it', async () => {
+    let onPurchase!: (p: { productId: string }) => Promise<void>;
+    let answerOld!: (v: { productId: string; isActive: boolean }[]) => void;
+    let finish!: () => void;
+    const subs = jest.fn(async () => active());
+    const { plus } = loadPlus({
+      initConnection: jest.fn(async () => true), getActiveSubscriptions: subs,
+      purchaseUpdatedListener: jest.fn(f => { onPurchase = f; }),
+      finishTransaction: jest.fn(() => new Promise<void>(r => { finish = r; })),
+    });
+    await plus.startPlus();
+    subs.mockImplementationOnce(() => new Promise(r => { answerOld = r; }));
+    const old = plus.refreshPlus(); // asked before the purchase
+    const bought = onPurchase({ productId: 'app.dimroom.plus.yearly' });
+    answerOld([]); // "not subscribed", from before the purchase, lands while the purchase is being finished
+    await old;
+    expect(peek(plus).status).toBe('plus');
+    finish();
+    await bought;
+    expect(peek(plus).status).toBe('plus');
+  });
+
   test('rule 11: "now" is read again the moment the app comes back, not up to a minute later', async () => {
     const handlers: ((s: string) => void)[] = [];
     let store!: Store;
     let rntl!: typeof import('@testing-library/react-native/pure');
     jest.isolateModules(() => {
-      jest.doMock('../db', () => ({ loadAll: () => { throw new Error('none'); }, put: jest.fn(), del: jest.fn(), putSetting: jest.fn(), replaceAll: jest.fn() }));
+      jest.doMock('react', () => jest.requireActual('react')); // undo loadPlus's snapshot-only stand-in: this test needs real re-renders
+      jest.doMock('../db', () => ({ loadAll: () => ({ entries: [], medicines: [], doses: [], tags: [], settings: {} }), put: jest.fn(), del: jest.fn(), putSetting: jest.fn(), replaceAll: jest.fn() }));
       jest.doMock('@/components/confirm', () => ({ notify: jest.fn(), confirm: jest.fn() }));
       const rn = require('react-native');
       jest.spyOn(rn.AppState, 'addEventListener').mockImplementation(((_: string, h: (s: string) => void) => { handlers.push(h); return { remove() {} }; }) as never);
@@ -240,7 +311,8 @@ describe('checklist pass', () => {
     let store!: Store;
     let rntl!: typeof import('@testing-library/react-native/pure');
     jest.isolateModules(() => {
-      jest.doMock('../db', () => ({ loadAll: () => { throw new Error('none'); }, put: jest.fn(), del: jest.fn(), putSetting: jest.fn(), replaceAll: jest.fn() }));
+      jest.doMock('react', () => jest.requireActual('react')); // undo loadPlus's snapshot-only stand-in: this test needs real re-renders
+      jest.doMock('../db', () => ({ loadAll: () => ({ entries: [], medicines: [], doses: [], tags: [], settings: {} }), put: jest.fn(), del: jest.fn(), putSetting: jest.fn(), replaceAll: jest.fn() }));
       jest.doMock('@/components/confirm', () => ({ notify: jest.fn(), confirm: jest.fn() }));
       store = require('../store');
       rntl = require('@testing-library/react-native/pure');
