@@ -4,48 +4,49 @@ import { fireEvent, render, waitFor } from '@testing-library/react-native';
 
 import Settings from '@/app/settings';
 
-const pickText = jest.fn();
-const confirm = jest.fn();
-const notify = jest.fn();
-const replaceAllData = jest.fn(() => true);
-let entries: object[] = [];
-const settings = { onboarded: true, dailyMode: false, haptics: false, reportNotes: '', reportMonths: 3 };
+const mockPick = jest.fn();
+const mockConfirm = jest.fn();
+const mockReplace = jest.fn((_: unknown) => true);
+const mockDiary = {
+  entries: [] as object[], medicines: [], doses: [], tags: [],
+  settings: { onboarded: true, dailyMode: false, haptics: false, reportNotes: '', reportMonths: 3 },
+};
 
 jest.mock('expo-constants', () => ({ expoConfig: { version: '1.0.0' } }));
 jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
 jest.mock('@/lib/plus', () => ({ usePlus: () => ({ status: 'open', has: true }) }));
-jest.mock('@/lib/share', () => ({ pickText: () => pickText(), shareText: jest.fn() }));
-jest.mock('@/components/confirm', () => ({ confirm: (...a: unknown[]) => confirm(...a), notify: (...a: unknown[]) => notify(...a) }));
+jest.mock('@/lib/share', () => ({ pickText: () => mockPick(), shareText: jest.fn() }));
+jest.mock('@/components/confirm', () => ({ confirm: (...a: unknown[]) => mockConfirm(...a), notify: jest.fn() }));
 jest.mock('@/lib/store', () => ({
-  useData: () => ({ entries, medicines: [], doses: [], tags: [], settings }),
-  getData: () => ({ entries, medicines: [], doses: [], tags: [], settings }),
-  replaceAllData: (d: unknown) => replaceAllData(d), deleteEverything: jest.fn(), setSetting: jest.fn(), readyToExport: () => true,
+  useData: () => ({ ...mockDiary }),
+  getData: () => mockDiary,
+  replaceAllData: (d: unknown) => mockReplace(d), deleteEverything: jest.fn(), setSetting: jest.fn(), readyToExport: () => true,
 }));
 
 const backup = JSON.stringify({ format: 'dimroom-backup', version: 1, entries: [], medicines: [], doses: [], tags: [{ id: 't', type: 'symptom', label: 'Nausea' }], settings: {} });
 
 test('rule 41e: a second Restore tap while the first is still open does nothing', async () => {
   let give!: (t: string) => void;
-  pickText.mockImplementation(() => new Promise(r => { give = r; }));
-  confirm.mockResolvedValue(true);
+  mockPick.mockImplementation(() => new Promise(r => { give = r; }));
+  mockConfirm.mockResolvedValue(true);
   const s = render(<Settings />);
   fireEvent.press(s.getByText('Restore from a backup file'));
   fireEvent.press(s.getByText('Restore from a backup file'));
-  expect(pickText).toHaveBeenCalledTimes(1);
+  expect(mockPick).toHaveBeenCalledTimes(1);
   give(backup);
-  await waitFor(() => expect(replaceAllData).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(mockReplace).toHaveBeenCalledTimes(1));
   fireEvent.press(s.getByText('Restore from a backup file')); // finished, so a new restore can start
-  expect(pickText).toHaveBeenCalledTimes(2);
+  expect(mockPick).toHaveBeenCalledTimes(2);
 });
 
 test('rule 41e and 41g: the question counts the diary as it is now, and says how many details were filled in', async () => {
-  pickText.mockResolvedValue(backup);
-  confirm.mockResolvedValue(false);
+  mockPick.mockReset().mockResolvedValue(backup);
+  mockConfirm.mockReset().mockResolvedValue(false);
   const s = render(<Settings />);
-  entries = [{ id: 'a' }, { id: 'b' }]; // changed after the screen drew
+  mockDiary.entries = [{ id: 'a' }, { id: 'b' }]; // changed after the screen drew
   fireEvent.press(s.getByText('Restore from a backup file'));
-  await waitFor(() => expect(confirm).toHaveBeenCalled());
-  const msg = confirm.mock.calls.at(-1)[1] as string;
+  await waitFor(() => expect(mockConfirm).toHaveBeenCalled());
+  const msg = mockConfirm.mock.calls[0][1] as string;
   expect(msg).toContain('(2 entries)');
-  expect(msg).toContain("6 missing details are filled in with Dimroom's usual value."); // 2 on the tag, 4 settings
+  expect(msg).toContain("6 missing details are filled in with Dimroom's usual value."); // hidden and sort on the tag, 4 settings
 });
