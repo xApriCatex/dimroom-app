@@ -1,0 +1,205 @@
+// The diary store and Dimroom Plus on the phone, with the phone's storage and the App Store stood in by fakes.
+// Each "fix:" test fails on the code before the persona testing of 7 Nov 2026.
+import type { Data } from '../model';
+
+type Store = typeof import('../store');
+type Plus = typeof import('../plus.native');
+
+// ---------------- the diary store ----------------
+function loadStore(opts: { failWrites?: boolean; loadThrows?: boolean } = {}) {
+  const rows: Record<string, Map<string, object>> = { entry: new Map(), medicine: new Map(), dose: new Map(), tag: new Map() };
+  const notify = jest.fn();
+  const db = {
+    loadAll: jest.fn((): Data => {
+      if (opts.loadThrows) throw new Error('disk I/O error');
+      return { entries: [], medicines: [], doses: [], tags: [], settings: { onboarded: true, dailyMode: false, haptics: true, reportNotes: '', reportMonths: 3 } };
+    }),
+    put: jest.fn((t: string, o: { id: string }) => { if (opts.failWrites) throw new Error('database or disk is full'); rows[t].set(o.id, o); }),
+    del: jest.fn((t: string, id: string) => { if (opts.failWrites) throw new Error('full'); rows[t].delete(id); }),
+    putSetting: jest.fn(() => { if (opts.failWrites) throw new Error('full'); }),
+    replaceAll: jest.fn(() => { if (opts.failWrites) throw new Error('full'); }),
+  };
+  let store!: Store;
+  jest.isolateModules(() => {
+    jest.doMock('../db', () => db);
+    jest.doMock('@/components/confirm', () => ({ notify, confirm: jest.fn() }));
+    store = require('../store');
+  });
+  return { store, rows, notify, db };
+}
+
+describe('the diary store', () => {
+  test('fix: when the phone storage is full the change stays on screen, the app does not crash, and the user is told once', () => {
+    const { store, notify } = loadStore({ failWrites: true });
+    expect(() => store.startAttack(2)).not.toThrow();
+    store.startAttack(3);
+    store.setSetting('haptics', false);
+    expect(store.getData().entries.map(e => e.severity)).toEqual([2, 3]);
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify.mock.calls[0][0]).toBe("Couldn't save");
+  });
+
+  test('fix: storage that cannot be read opens an empty diary instead of a blank crash', () => {
+    let s!: Store;
+    expect(() => { s = loadStore({ loadThrows: true }).store; }).not.toThrow();
+    expect(s.getData().entries).toEqual([]);
+  });
+
+  test('fix: typing a medicine already on the list (other case) reuses it, unhiding it if hidden', () => {
+    const { store } = loadStore();
+    const a = store.saveMedicine({ name: 'Sumatriptan' });
+    store.saveMedicine({ ...a, hidden: true });
+    const b = store.saveMedicine({ name: '  sumatriptan ' });
+    expect(b.id).toBe(a.id);
+    expect(b.hidden).toBe(false);
+    expect(store.getData().medicines).toHaveLength(1);
+  });
+
+  test('fix: clearing a medicine name keeps the old one, never a blank row', () => {
+    const { store, rows } = loadStore();
+    const a = store.saveMedicine({ name: 'Ibuprofen' });
+    store.saveMedicine({ id: a.id, name: '   ' });
+    expect(store.getData().medicines[0].name).toBe('Ibuprofen');
+    expect((rows.medicine.get(a.id) as { name: string }).name).toBe('Ibuprofen');
+  });
+
+  test('fix: a symptom typed twice is one symptom', () => {
+    const { store } = loadStore();
+    const n = store.getData().tags.length;
+    const t = store.saveTag({ label: 'nausea', type: 'symptom' });
+    expect(t.label).toBe('Nausea');
+    expect(store.getData().tags).toHaveLength(n);
+  });
+
+  test('fix: moving an attack start past its end pulls the end along, so the length is never negative', () => {
+    const { store } = loadStore();
+    const e = store.startAttack(2, 1_780_300_800_000, 1_780_304_400_000);
+    store.updateEntry(e.id, { startAt: 1_780_308_000_000 });
+    const after = store.getData().entries[0];
+    expect(after.endAt).toBe(after.startAt);
+  });
+
+  test('deleting an attack and pressing Undo brings back the attack and its medicine, in storage too', () => {
+    const { store, rows } = loadStore();
+    const m = store.saveMedicine({ name: 'Rizatriptan' });
+    const e = store.startAttack(3, 1_780_300_800_000, 1_780_310_000_000);
+    const d = store.addDose(m.id, e.id, 1_780_302_000_000);
+    store.removeEntry(e.id);
+    expect(store.getData().doses).toEqual([]);
+    expect(rows.dose.size).toBe(0);
+    store.undoDelete();
+    expect(store.getData().entries).toEqual([e]);
+    expect(store.getData().doses).toEqual([d]);
+    expect(rows.dose.get(d.id)).toEqual(d);
+  });
+});
+
+// ---------------- Dimroom Plus ----------------
+function loadPlus(iap: Record<string, unknown>) {
+  const handlers: ((s: string) => void)[] = [];
+  let plus!: Plus;
+  jest.isolateModules(() => {
+    jest.doMock('expo-iap', () => ({
+      ErrorCode: { UserCancelled: 'user-cancelled' },
+      purchaseUpdatedListener: jest.fn(), purchaseErrorListener: jest.fn(), finishTransaction: jest.fn(),
+      fetchProducts: jest.fn(async () => [{ id: 'app.dimroom.plus.yearly', displayPrice: '£24.99' }, { id: 'app.dimroom.plus.monthly', displayPrice: '£2.99' }]),
+      restorePurchases: jest.fn(async () => {}),
+      ...iap,
+    }));
+    const rn = require('react-native');
+    jest.spyOn(rn.AppState, 'addEventListener').mockImplementation(((_: string, h: (s: string) => void) => { handlers.push(h); return { remove() {} }; }) as never);
+    plus = require('../plus.native');
+  });
+  const foreground = async () => { handlers.forEach(h => h('active')); await new Promise(r => setTimeout(r, 0)); };
+  return { plus, foreground };
+}
+// usePlus is a hook; outside a screen, read its current value by letting the store hook return its snapshot directly.
+function peek(plus: Plus) {
+  const React = require('react');
+  const spy = jest.spyOn(React, 'useSyncExternalStore').mockImplementation(((_: unknown, get: () => unknown) => get()) as never);
+  const s = plus.usePlus();
+  spy.mockRestore();
+  return s;
+}
+
+const active = (productId = 'app.dimroom.plus.yearly', isActive = true) => [{ productId, isActive }];
+
+describe('Dimroom Plus on the phone', () => {
+  beforeEach(() => jest.useFakeTimers({ doNotFake: ['setTimeout', 'nextTick', 'setImmediate', 'queueMicrotask'] }));
+  afterEach(() => jest.useRealTimers());
+
+  test('an active subscriber has Plus and sees both prices', async () => {
+    const { plus } = loadPlus({ initConnection: jest.fn(async () => true), getActiveSubscriptions: jest.fn(async () => active()) });
+    await plus.startPlus();
+    const s = peek(plus);
+    expect(s.status).toBe('plus');
+    expect(s.has).toBe(true);
+    expect(s.offers).toEqual([{ id: 'app.dimroom.plus.yearly', price: '£24.99' }, { id: 'app.dimroom.plus.monthly', price: '£2.99' }]);
+  });
+
+  test('an expired or refunded subscription (Apple says not active) is free: Plus does not stay on for good', async () => {
+    const subs = jest.fn(async () => active());
+    const { plus, foreground } = loadPlus({ initConnection: jest.fn(async () => true), getActiveSubscriptions: subs });
+    await plus.startPlus();
+    expect(peek(plus).status).toBe('plus');
+    subs.mockImplementation(async () => active('app.dimroom.plus.yearly', false));
+    await foreground();
+    expect(peek(plus)).toMatchObject({ status: 'free', has: false });
+  });
+
+  test('a subscription for some other product does not unlock Plus', async () => {
+    const { plus } = loadPlus({ initConnection: jest.fn(async () => true), getActiveSubscriptions: jest.fn(async () => active('com.other.app')) });
+    await plus.startPlus();
+    expect(peek(plus).has).toBe(false);
+  });
+
+  test('a subscriber whose App Store check fails later keeps Plus (a dropped connection is not an expiry)', async () => {
+    const subs = jest.fn(async () => active());
+    const { plus, foreground } = loadPlus({ initConnection: jest.fn(async () => true), getActiveSubscriptions: subs });
+    await plus.startPlus();
+    subs.mockImplementation(async () => { throw new Error('offline'); });
+    await foreground();
+    expect(peek(plus).status).toBe('plus');
+  });
+
+  test('fix: if the App Store cannot be reached at launch, coming back to the app connects again and unlocks a subscriber', async () => {
+    const init = jest.fn(async () => { throw new Error('offline'); });
+    const { plus, foreground } = loadPlus({ initConnection: init, getActiveSubscriptions: jest.fn(async () => active()) });
+    await plus.startPlus();
+    expect(peek(plus)).toMatchObject({ status: 'free', error: "Couldn't reach the App Store. Check your connection and try again." });
+    init.mockImplementation(async () => true);
+    await foreground();
+    await new Promise(r => setTimeout(r, 0));
+    expect(init).toHaveBeenCalledTimes(2);
+    expect(peek(plus)).toMatchObject({ status: 'plus', error: null });
+  });
+
+  test('fix: the hourly check also reconnects after a failed launch', async () => {
+    const init = jest.fn(async () => { throw new Error('offline'); });
+    const { plus } = loadPlus({ initConnection: init, getActiveSubscriptions: jest.fn(async () => active()) });
+    await plus.startPlus();
+    init.mockImplementation(async () => true);
+    jest.advanceTimersByTime(3_600_000);
+    await new Promise(r => setTimeout(r, 0));
+    await new Promise(r => setTimeout(r, 0));
+    expect(peek(plus).status).toBe('plus');
+  });
+
+  test('Restore: says "failed" when Apple cannot be reached, "none" only when Apple answered with nothing', async () => {
+    const subs = jest.fn(async (): Promise<{ productId: string; isActive: boolean }[]> => { throw new Error('offline'); });
+    const { plus } = loadPlus({ initConnection: jest.fn(async () => true), getActiveSubscriptions: subs, restorePurchases: jest.fn(async () => { throw new Error('offline'); }) });
+    await plus.startPlus();
+    expect(await plus.restorePlus()).toBe('failed');
+    subs.mockImplementation(async () => []);
+    expect(await plus.restorePlus()).toBe('failed'); // the sync itself failed
+  });
+
+  test('Restore finds a subscription: Plus', async () => {
+    const subs = jest.fn(async (): Promise<{ productId: string; isActive: boolean }[]> => []);
+    const { plus } = loadPlus({ initConnection: jest.fn(async () => true), getActiveSubscriptions: subs });
+    await plus.startPlus();
+    expect(await plus.restorePlus()).toBe('none');
+    subs.mockImplementation(async () => active('app.dimroom.plus.monthly'));
+    expect(await plus.restorePlus()).toBe('plus');
+  });
+});
