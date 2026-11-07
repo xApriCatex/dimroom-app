@@ -7,7 +7,7 @@ import { EntryRow, fmtDay, fmtTime, openEntry } from '@/components/entry-row';
 import { Body, Button, Card, Chip, Chips, H2, HEADING_MAX, Muted, Screen, Stats } from '@/components/ui';
 import { dailyRating, dateKey, duration, medicineDays, monthSummary, ongoing } from '@/lib/model';
 import { usePlus } from '@/lib/plus';
-import { endAttack, rateDay, undoDelete, updateEntry, useData, useNow, useRecentlyDeleted, useSavingIsOff } from '@/lib/store';
+import { endAttack, rateDay, undoDelete, updateEntry, useData, useNow, useRecentlyDeleted, useSavingIsOff, useUnsaved } from '@/lib/store';
 import { C, F, SEV, SEV_NAME, SEV_TEXT } from '@/theme';
 
 const headFmt = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -18,6 +18,7 @@ export default function Today() {
   const plus = usePlus().has;
   const deleted = useRecentlyDeleted(now);
   const off = useSavingIsOff();
+  const unsaved = useUnsaved();
   if (!d.settings.onboarded) return <Redirect href="/welcome" />;
 
   const { entries, doses, medicines, settings } = d;
@@ -70,9 +71,17 @@ export default function Today() {
         </Card>
       )}
 
+      {unsaved.size > 0 && (
+        <Card>
+          <Muted style={{ color: C.text }} accessibilityRole="alert">
+            {unsaved.size === 1 ? '1 change is' : `${unsaved.size} changes are`} not saved yet: this phone's storage refused it. Dimroom keeps trying. Freeing some space on the phone helps.
+          </Muted>
+        </Card>
+      )}
+
       {live ? (
         <Card style={{ gap: 14 }}>
-          <Body style={st.since} maxFontSizeMultiplier={HEADING_MAX}>{off ? 'Headache noted, not saved · still going' : 'Headache saved · still going'}</Body>
+          <Body style={st.since} maxFontSizeMultiplier={HEADING_MAX}>{off || unsaved.has(`entry:${live.id}`) ? 'Headache noted, not saved yet · still going' : 'Headache saved · still going'}</Body>
           <Muted>Started {dateKey(live.startAt) === todayKey ? '' : `${fmtDay(live.startAt)}, `}{fmtTime(live.startAt)}, {duration(now - live.startAt)} so far. Tap below when it stops.</Muted>
           <Chips>
             {[1, 2, 3].map(s => (

@@ -4,7 +4,6 @@ import * as SQLite from 'expo-sqlite';
 import { type Data, DEFAULT_SETTINGS, type Dose, type Entry, type Medicine, type Settings, type Tag } from './model';
 import { fromRow, TABLES, type TableName, toRow } from './tables';
 
-const db = SQLite.openDatabaseSync('dimroom.db');
 
 // Each step runs once, in order; never edit an old step, add a new one.
 const MIGRATIONS = [
@@ -20,19 +19,28 @@ const MIGRATIONS = [
    CREATE TABLE setting (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);`,
 ];
 
-const v = db.getFirstSync<{ user_version: number }>('PRAGMA user_version')?.user_version ?? 0;
-for (let i = v; i < MIGRATIONS.length; i++) {
-  db.withTransactionSync(() => {
-    db.execSync(MIGRATIONS[i]);
-    db.execSync(`PRAGMA user_version = ${i + 1}`);
-  });
+// Opened on first use, not when the file loads: a storage error while opening or migrating then throws from loadAll,
+// where the store catches it and keeps saving off (rule 41a), instead of crashing the app before it can start.
+let opened: SQLite.SQLiteDatabase | null = null;
+function open(): SQLite.SQLiteDatabase {
+  if (opened) return opened;
+  const d = SQLite.openDatabaseSync('dimroom.db');
+  const v = d.getFirstSync<{ user_version: number }>('PRAGMA user_version')?.user_version ?? 0;
+  for (let i = v; i < MIGRATIONS.length; i++) {
+    d.withTransactionSync(() => {
+      d.execSync(MIGRATIONS[i]);
+      d.execSync(`PRAGMA user_version = ${i + 1}`);
+    });
+  }
+  opened = d;
+  return d;
 }
 
-const all = <T>(t: TableName) => db.getAllSync<Record<string, unknown>>(`SELECT * FROM ${t}`).map(r => fromRow<T>(t, r));
+const all = <T>(t: TableName) => open().getAllSync<Record<string, unknown>>(`SELECT * FROM ${t}`).map(r => fromRow<T>(t, r));
 
 export function loadAll(): Data {
   const settings: Settings = { ...DEFAULT_SETTINGS };
-  for (const r of db.getAllSync<{ key: string; value: string }>('SELECT * FROM setting')) {
+  for (const r of open().getAllSync<{ key: string; value: string }>('SELECT * FROM setting')) {
     try { (settings as Record<string, unknown>)[r.key] = JSON.parse(r.value); } catch { /* ignore a damaged value */ }
   }
   return { entries: all<Entry>('entry'), medicines: all<Medicine>('medicine'), doses: all<Dose>('dose'), tags: all<Tag>('tag'), settings };
@@ -40,22 +48,23 @@ export function loadAll(): Data {
 
 export function put(t: TableName, obj: object) {
   const cols = TABLES[t].map(c => c[1]);
-  db.runSync(
+  open().runSync(
     `INSERT OR REPLACE INTO ${t} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`,
     toRow(t, obj as Record<string, unknown>) as SQLite.SQLiteBindValue[],
   );
 }
 
 export function del(t: TableName, id: string) {
-  db.runSync(`DELETE FROM ${t} WHERE id = ?`, id);
+  open().runSync(`DELETE FROM ${t} WHERE id = ?`, id);
 }
 
 export function putSetting(key: string, value: unknown) {
-  db.runSync('INSERT OR REPLACE INTO setting (key, value) VALUES (?, ?)', key, JSON.stringify(value));
+  open().runSync('INSERT OR REPLACE INTO setting (key, value) VALUES (?, ?)', key, JSON.stringify(value));
 }
 
 /** Replace everything (restore from a backup file, or delete all data with an empty set). */
 export function replaceAll(d: Data) {
+  const db = open();
   db.withTransactionSync(() => {
     for (const t of Object.keys(TABLES) as TableName[]) db.runSync(`DELETE FROM ${t}`);
     db.runSync('DELETE FROM setting');

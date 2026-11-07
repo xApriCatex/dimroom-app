@@ -5,7 +5,7 @@ import { Linking, StyleSheet, Text, View } from 'react-native';
 import { notify } from '@/components/confirm';
 import { Body, Button, Card, Muted, Screen, Title } from '@/components/ui';
 import { PERIOD, SITE } from '@/lib/plus-common';
-import { buyPlus, loadOffers, manageSubscription, restorePlus, usePlus } from '@/lib/plus';
+import { buyPlus, checkAgain, loadOffers, manageSubscription, restorePlus, usePlus } from '@/lib/plus';
 import { C, F } from '@/theme';
 
 const TERMS = 'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/';
@@ -41,6 +41,12 @@ export default function Plus() {
   return (
     <Screen>
       <Title>Dimroom Plus</Title>
+      {p.checkError && (
+        <Card>
+          <Body accessibilityRole="alert">{p.checkError}</Body>
+          <Button label="Check again" kind="quiet" onPress={checkAgain} />
+        </Card>
+      )}
       <View style={{ gap: 12 }}>
         {FEATURES.map(([name, what]) => (
           <View key={name} style={{ gap: 2 }}>

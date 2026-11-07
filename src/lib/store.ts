@@ -10,19 +10,46 @@ import {
   type Settings, type Tag,
 } from './model';
 
-// Every write goes through here. If the phone's storage refuses it (full, damaged), the change stays on screen and the
-// user is told once, in plain words, instead of the app crashing or losing it without a word.
+// Every write goes through here. A write the phone's storage refuses (full, damaged) is kept as pending and tried
+// again: before the next change, when the app comes back, and every half minute while any are left. The screen shows
+// what is not saved yet, and the user is told once, in plain words, instead of the app crashing or saying "saved".
+type Op = { kind: 'put'; t: Parameters<typeof raw.put>[0]; obj: { id: string } } | { kind: 'del'; t: Parameters<typeof raw.del>[0]; id: string }
+  | { kind: 'setting'; key: string; value: unknown };
+const pending = new Map<string, Op>(); // one per row: the latest change to it wins
+let unsaved: ReadonlySet<string> = new Set();
 let warned = false;
-function safely(write: () => void): boolean {
-  try {
-    write();
-    warned = false;
-    return true;
-  } catch {
-    if (!warned) notify("Couldn't save", "Dimroom couldn't write to this phone's storage (it may be full). Your latest change may be lost when the app closes.");
-    warned = true;
-    return false;
+let retryTimer: ReturnType<typeof setInterval> | null = null;
+
+function run(op: Op) {
+  if (op.kind === 'put') raw.put(op.t, op.obj);
+  else if (op.kind === 'del') raw.del(op.t, op.id);
+  else raw.putSetting(op.key, op.value);
+}
+
+/** Tries every pending write in order. Returns whether all of them are now saved. */
+function flush(): boolean {
+  let ok = true;
+  for (const [k, op] of pending) {
+    try { run(op); pending.delete(k); } catch { ok = false; break; }
   }
+  if (ok) warned = false;
+  else if (!warned) {
+    notify("Couldn't save", "Dimroom couldn't write to this phone's storage (it may be full). Your change stays on screen and Dimroom keeps trying to save it, but it isn't safe until it says saved.");
+    warned = true;
+  }
+  const keys = new Set(pending.keys());
+  if (keys.size !== unsaved.size || [...keys].some(k => !unsaved.has(k))) unsaved = keys;
+  if (pending.size && !retryTimer) retryTimer = setInterval(retryPending, 30_000);
+  if (!pending.size && retryTimer) { clearInterval(retryTimer); retryTimer = null; }
+  return ok;
+}
+
+/** Tries the unsaved changes again (the app came back, or the half-minute retry). */
+export function retryPending(): boolean {
+  if (unreadable || !pending.size) return !pending.size;
+  const ok = flush();
+  listeners.forEach(l => l());
+  return ok;
 }
 
 // If the diary could not be read, it is NOT treated as an empty diary: saving stays off, so nothing written now can
@@ -36,12 +63,30 @@ function locked(): boolean {
   toldUnreadable = true;
   return true;
 }
+function write(key: string, op: Op) {
+  if (locked()) return;
+  pending.delete(key);
+  pending.set(key, op);
+  flush();
+}
 const db = {
-  put: (t: Parameters<typeof raw.put>[0], obj: object) => { if (!locked()) safely(() => raw.put(t, obj)); },
-  del: (t: Parameters<typeof raw.del>[0], id: string) => { if (!locked()) safely(() => raw.del(t, id)); },
-  putSetting: (key: string, value: unknown) => { if (!locked()) safely(() => raw.putSetting(key, value)); },
-  replaceAll: (d: Data) => { if (safely(() => raw.replaceAll(d))) unreadable = false; },
+  put: (t: Parameters<typeof raw.put>[0], obj: object) => write(`${t}:${(obj as { id: string }).id}`, { kind: 'put', t, obj: obj as { id: string } }),
+  del: (t: Parameters<typeof raw.del>[0], id: string) => write(`${t}:${id}`, { kind: 'del', t, id }),
+  putSetting: (key: string, value: unknown) => write(`setting:${key}`, { kind: 'setting', key, value }),
+  /** All or nothing: true only once the phone's storage has the new diary. */
+  replaceAll: (d: Data): boolean => {
+    try { raw.replaceAll(d); } catch { return false; }
+    unreadable = false;
+    pending.clear(); // the replaced diary supersedes anything not yet saved
+    flush();
+    return true;
+  },
 };
+
+/** Rows ("entry:<id>", "setting:<key>") changed on screen but not yet saved to the phone. */
+export function useUnsaved(): ReadonlySet<string> {
+  return useSyncExternalStore(subscribe, () => unsaved, () => unsaved);
+}
 
 /** True while the diary on the phone could not be read and saving is off. */
 export const savingIsOff = () => unreadable;
@@ -79,7 +124,7 @@ export function retryRead(): boolean {
   listeners.forEach(l => l());
   return true;
 }
-AppState.addEventListener?.('change', s => { if (s === 'active') retryRead(); });
+AppState.addEventListener?.('change', s => { if (s === 'active' && retryRead()) retryPending(); });
 
 function subscribe(l: () => void) {
   listeners.add(l);
@@ -240,13 +285,16 @@ export function setSetting<K extends keyof Settings>(key: K, value: Settings[K])
 }
 
 // ---- whole diary ----
-export function replaceAllData(next: Data) {
-  db.replaceAll(next);
+/** Replaces the whole diary. The screen changes only once the phone's storage has it; if the write fails, the old
+ *  diary stays, on screen and on the phone, and this returns false so the caller can say so. */
+export function replaceAllData(next: Data): boolean {
+  if (!db.replaceAll(next)) return false;
   lastDeleted = null; // Undo must not bring back an entry into a restored or emptied diary
   commit(next);
+  return true;
 }
 
-export function deleteEverything() {
+export function deleteEverything(): boolean {
   const empty: Data = { entries: [], medicines: [], doses: [], tags: starterTags(), settings: { ...DEFAULT_SETTINGS, onboarded: true } };
-  replaceAllData(empty);
+  return replaceAllData(empty);
 }

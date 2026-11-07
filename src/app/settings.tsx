@@ -24,8 +24,8 @@ export default function Settings() {
     try {
       const next = fromBackup(text);
       if (await confirm('Restore this backup?', `It has ${next.entries.length} entries. It replaces everything in Dimroom now (${n} entries).`, 'Restore')) {
-        replaceAllData(next);
-        notify('Restored', `${next.entries.length} entries are back.`);
+        if (replaceAllData(next)) notify('Restored', `${next.entries.length} entries are back.`);
+        else notify("Couldn't restore", "Dimroom couldn't write to this phone's storage (it may be full), so nothing was changed. Your diary is as it was.");
       }
     } catch (err) {
       notify("Couldn't restore", (err as Error).message);
@@ -34,7 +34,8 @@ export default function Settings() {
 
   const wipe = async () => {
     if (!(await confirm('Delete everything?', `This removes all ${n} entries, your medicines and notes from this phone. Save a backup first if you might want them.`, 'Continue'))) return;
-    if (await confirm('Are you sure?', 'This cannot be undone.', 'Delete everything')) deleteEverything();
+    if (!(await confirm('Are you sure?', 'This cannot be undone.', 'Delete everything'))) return;
+    if (!deleteEverything()) notify("Couldn't delete", "Dimroom couldn't write to this phone's storage, so nothing was deleted. Your diary is as it was.");
   };
 
   return (

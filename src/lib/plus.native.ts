@@ -4,7 +4,7 @@ import type * as IAP from 'expo-iap';
 import { AppState, Linking } from 'react-native';
 import { useSyncExternalStore } from 'react';
 
-import { type PlusState, SKUS } from './plus-common';
+import { CHECK_FAILED, type PlusState, SKUS } from './plus-common';
 
 export { SKUS, type PlusState } from './plus-common';
 
@@ -14,7 +14,7 @@ try {
   iap = require('expo-iap');
 } catch {}
 
-let state: PlusState = { status: iap ? 'checking' : 'open', offers: [], busy: false, error: null };
+let state: PlusState = { status: iap ? 'checking' : 'open', offers: [], busy: false, error: null, checkError: null };
 const listeners = new Set<() => void>();
 
 function set(next: Partial<PlusState>) {
@@ -42,11 +42,12 @@ export async function refreshPlus(): Promise<boolean> {
   try {
     const subs = await iap.getActiveSubscriptions(SKUS);
     if (mine !== asked) return true;
-    set({ status: subs.some(s => s.isActive && SKUS.includes(s.productId)) ? 'plus' : 'free' });
+    set({ status: subs.some(s => s.isActive && SKUS.includes(s.productId)) ? 'plus' : 'free', checkError: null });
     return true;
   } catch {
-    // A newer check is in flight, so an older failure must not change anything either (rule 41b).
-    if (mine === asked && state.status === 'checking') set({ status: 'free' });
+    // A newer check is in flight, so an older failure must not change anything either (rule 41b). A failed check is
+    // said as such, never shown as a plain paywall; it is tried again on return to the app, hourly, and on Try again.
+    if (mine === asked) set({ status: state.status === 'checking' ? 'free' : state.status, checkError: state.status === 'plus' ? null : CHECK_FAILED });
     return false;
   }
 }
@@ -90,10 +91,20 @@ export async function loadOffers() {
   if (!started) return startPlus();
   try {
     const found = ((await iap.fetchProducts({ skus: SKUS, type: 'subs' })) ?? []) as { id: string; displayPrice: string }[];
-    set({ offers: SKUS.flatMap(id => found.filter(p => p.id === id).map(p => ({ id, price: p.displayPrice }))), error: null });
+    const offers = SKUS.flatMap(id => found.filter(p => p.id === id).map(p => ({ id, price: p.displayPrice })));
+    // No plans back is a failure too, with Try again, not "Getting prices…" for ever.
+    set(offers.length ? { offers, error: null } : { error: "Couldn't get prices from the App Store. Check your connection and try again." });
   } catch {
     set({ error: "Couldn't reach the App Store. Check your connection and try again." });
   }
+}
+
+/** Try again on the Plus screen: checks the subscription again as well as the prices. */
+export async function checkAgain() {
+  if (!iap) return;
+  if (!started) return startPlus();
+  await refreshPlus();
+  await loadOffers();
 }
 
 export async function buyPlus(sku: string) {
