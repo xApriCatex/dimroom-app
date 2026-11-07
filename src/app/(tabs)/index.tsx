@@ -24,9 +24,9 @@ export default function Today() {
   // they appear (once per delete, and once each time saving starts failing).
   const deletedAt = deleted?.at;
   const failing = unsaved.size > 0;
-  useEffect(() => { if (deletedAt && Platform.OS !== 'android') AccessibilityInfo.announceXX('Entry deleted. Undo is available.'); }, [deletedAt]);
+  useEffect(() => { if (deletedAt && Platform.OS !== 'android') AccessibilityInfo.announceForAccessibility('Entry deleted. Undo is available.'); }, [deletedAt]);
   useEffect(() => {
-    if (failing && Platform.OS !== 'android') AccessibilityInfo.announceXX("A change is not saved yet: this phone's storage refused it. Dimroom keeps trying.");
+    if (failing && Platform.OS !== 'android') AccessibilityInfo.announceForAccessibility("A change is not saved yet: this phone's storage refused it. Dimroom keeps trying.");
   }, [failing]);
   if (!d.settings.onboarded) return <Redirect href="/welcome" />;
 
