@@ -67,7 +67,7 @@ export default function EntryScreen() {
 
       {isAttack && (
         <Card>
-          <TimeField label="Started" value={e.startAt} max={e.endAt ?? now} onChange={ms => updateEntry(e.id, { startAt: Math.min(ms, e.endAt ?? Date.now()) })} />
+          <TimeField label="Started" value={e.startAt} max={e.endAt ?? now} onChange={ms => updateEntry(e.id, { startAt: Math.min(ms, e.endAt ?? now) })} />
           {e.endAt === null ? (
             <>
               <Muted>Still going · {duration(now - e.startAt)} so far</Muted>

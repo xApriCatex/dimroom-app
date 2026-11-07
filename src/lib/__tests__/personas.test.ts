@@ -1,8 +1,5 @@
 // Rules the persona run (tools/dr-personas.js) leans on, at their limits. Each "fix:" test fails on the code before the
 // persona testing of 7 Nov 2026. Runs in UK time (jest.setup.js).
-import fs from 'fs';
-import path from 'path';
-
 import { fromBackup, toBackup } from '../backup';
 import { toCsv } from '../csv';
 import {
@@ -150,6 +147,10 @@ describe('doctor report figures', () => {
   });
 });
 
+// Read with Node's own fs, so a missing fixture fails the test instead of skipping it.
+const fs: { readFileSync(p: string, enc: string): string } = jest.requireActual('fs');
+const readFixture = (name: string) => fs.readFileSync(expect.getState().testPath!.replace(/personas\.test\.ts$/, 'fixtures/' + name), 'utf8');
+
 describe('backup files', () => {
   const full = data({
     entries: [attack(at(2026, 9, 1, 9), at(2026, 9, 1, 11), 2, { notes: 'line one\nline two, "quoted" 😴', tags: ['s', 't'] }), rating('2026-09-02', 0),
@@ -170,7 +171,7 @@ describe('backup files', () => {
   });
 
   test('a backup saved by an older Dimroom (fixture file, optional fields left out) restores with the app\'s own defaults', () => {
-    const text = fs.readFileSync(path.join(__dirname, 'fixtures', 'backup-older.json'), 'utf8'); // missing fixture = failure
+    const text = readFixture('backup-older.json'); // missing fixture = failure
     const d = fromBackup(text);
     expect(d.entries[0]).toMatchObject({ endAt: null, notes: '', day: null });
     expect(d.medicines[0]).toMatchObject({ limitDays: null, hidden: false, sort: 0 });

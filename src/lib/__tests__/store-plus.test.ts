@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- modules are loaded fresh per test, after their fakes */
 // The diary store and Dimroom Plus on the phone, with the phone's storage and the App Store stood in by fakes.
 // Each "fix:" test fails on the code before the persona testing of 7 Nov 2026.
 import type { Data } from '../model';
@@ -106,6 +107,7 @@ function loadPlus(iap: Record<string, unknown>) {
       restorePurchases: jest.fn(async () => {}),
       ...iap,
     }));
+    jest.doMock('react', () => ({ ...jest.requireActual('react'), useSyncExternalStore: (_: unknown, get: () => unknown) => get() }));
     const rn = require('react-native');
     jest.spyOn(rn.AppState, 'addEventListener').mockImplementation(((_: string, h: (s: string) => void) => { handlers.push(h); return { remove() {} }; }) as never);
     plus = require('../plus.native');
@@ -113,14 +115,8 @@ function loadPlus(iap: Record<string, unknown>) {
   const foreground = async () => { handlers.forEach(h => h('active')); await new Promise(r => setTimeout(r, 0)); };
   return { plus, foreground };
 }
-// usePlus is a hook; outside a screen, read its current value by letting the store hook return its snapshot directly.
-function peek(plus: Plus) {
-  const React = require('react');
-  const spy = jest.spyOn(React, 'useSyncExternalStore').mockImplementation(((_: unknown, get: () => unknown) => get()) as never);
-  const s = plus.usePlus();
-  spy.mockRestore();
-  return s;
-}
+// usePlus is a hook; outside a screen the store hook simply returns its current snapshot (mocked in loadPlus).
+const peek = (plus: Plus) => plus.usePlus();
 
 const active = (productId = 'app.dimroom.plus.yearly', isActive = true) => [{ productId, isActive }];
 
@@ -163,7 +159,7 @@ describe('Dimroom Plus on the phone', () => {
   });
 
   test('fix: if the App Store cannot be reached at launch, coming back to the app connects again and unlocks a subscriber', async () => {
-    const init = jest.fn(async () => { throw new Error('offline'); });
+    const init = jest.fn(async (): Promise<boolean> => { throw new Error('offline'); });
     const { plus, foreground } = loadPlus({ initConnection: init, getActiveSubscriptions: jest.fn(async () => active()) });
     await plus.startPlus();
     expect(peek(plus)).toMatchObject({ status: 'free', error: "Couldn't reach the App Store. Check your connection and try again." });
@@ -175,7 +171,7 @@ describe('Dimroom Plus on the phone', () => {
   });
 
   test('fix: the hourly check also reconnects after a failed launch', async () => {
-    const init = jest.fn(async () => { throw new Error('offline'); });
+    const init = jest.fn(async (): Promise<boolean> => { throw new Error('offline'); });
     const { plus } = loadPlus({ initConnection: init, getActiveSubscriptions: jest.fn(async () => active()) });
     await plus.startPlus();
     init.mockImplementation(async () => true);
