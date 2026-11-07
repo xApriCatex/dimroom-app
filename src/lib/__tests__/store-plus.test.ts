@@ -199,3 +199,67 @@ describe('Dimroom Plus on the phone', () => {
     expect(await plus.restorePlus()).toBe('plus');
   });
 });
+
+// ---------------- checklist pass, 7 Nov 2026 ----------------
+describe('checklist pass', () => {
+  test('rule 10: an older "not subscribed" answer that arrives late does not lock a purchase that just went through', async () => {
+    let answerOld!: (v: { productId: string; isActive: boolean }[]) => void;
+    const subs = jest.fn(async () => active());
+    const { plus } = loadPlus({ initConnection: jest.fn(async () => true), getActiveSubscriptions: subs });
+    await plus.startPlus();
+    subs.mockImplementationOnce(() => new Promise(r => { answerOld = r; })); // slow check, asked before the purchase
+    const old = plus.refreshPlus();
+    await plus.refreshPlus(); // the check after the purchase: Plus
+    answerOld([]);
+    await old;
+    expect(peek(plus).status).toBe('plus');
+  });
+
+  test('rule 11: "now" is read again the moment the app comes back, not up to a minute later', async () => {
+    const handlers: ((s: string) => void)[] = [];
+    let store!: Store;
+    let rntl!: typeof import('@testing-library/react-native');
+    jest.isolateModules(() => {
+      jest.doMock('../db', () => ({ loadAll: () => { throw new Error('none'); }, put: jest.fn(), del: jest.fn(), putSetting: jest.fn(), replaceAll: jest.fn() }));
+      jest.doMock('@/components/confirm', () => ({ notify: jest.fn(), confirm: jest.fn() }));
+      const rn = require('react-native');
+      jest.spyOn(rn.AppState, 'addEventListener').mockImplementation(((_: string, h: (s: string) => void) => { handlers.push(h); return { remove() {} }; }) as never);
+      store = require('../store');
+      rntl = require('@testing-library/react-native');
+    });
+    const spy = jest.spyOn(Date, 'now').mockReturnValue(Date.UTC(2026, 10, 7, 23, 59));
+    const h = await rntl.renderHook(() => store.useNow(60_000));
+    expect(h.result.current).toBe(Date.UTC(2026, 10, 7, 23, 59));
+    spy.mockReturnValue(Date.UTC(2026, 10, 8, 7, 30)); // phone unlocked next morning
+    await rntl.act(async () => handlers.forEach(f => f('active')));
+    expect(h.result.current).toBe(Date.UTC(2026, 10, 8, 7, 30));
+    spy.mockRestore();
+  });
+
+  test('renaming a symptom or trigger: trimmed, never blank, never onto another name on the same list', () => {
+    const { store, rows } = loadStore();
+    const [nausea, light] = store.getData().tags.filter(t => t.type === 'symptom');
+    const r = store.saveTag({ ...nausea, label: '  Feeling sick ' });
+    expect(r.label).toBe('Feeling sick');
+    expect((rows.tag.get(nausea.id) as { label: string }).label).toBe('Feeling sick');
+    expect(store.saveTag({ ...light, label: '   ' }).label).toBe(light.label);
+    expect(store.saveTag({ ...light, label: 'FEELING SICK' }).label).toBe(light.label);
+    expect(store.saveTag({ ...nausea, label: 'feeling sick' }).label).toBe('feeling sick'); // its own name in a new case is fine
+    const trigger = store.getData().tags.find(t => t.type === 'trigger')!;
+    expect(store.saveTag({ ...trigger, label: 'Feeling sick' }).label).toBe('Feeling sick'); // the other list is separate
+  });
+
+  test('renaming a medicine onto another one on the list keeps the old name, so its days never split', () => {
+    const { store } = loadStore();
+    const a = store.saveMedicine({ name: 'Ibuprofen' });
+    const b = store.saveMedicine({ name: 'Paracetamol' });
+    expect(store.saveMedicine({ ...b, name: ' ibuprofen' }).name).toBe('Paracetamol');
+    expect(store.saveMedicine({ ...a, name: ' Ibuprofen 400 mg ' }).name).toBe('Ibuprofen 400 mg');
+  });
+
+  test('rule 40n: only the two real lists open from a link', () => {
+    const { isTagType } = require('../model');
+    expect(['symptom', 'trigger'].map(isTagType)).toEqual([true, true]);
+    expect(['junk', '', undefined, ['symptom'], 'Symptom'].map(isTagType)).toEqual([false, false, false, false, false]);
+  });
+});
