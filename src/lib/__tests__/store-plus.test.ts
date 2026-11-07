@@ -366,6 +366,8 @@ describe('checklist pass', () => {
 const EMPTY = (): Data => ({ entries: [], medicines: [], doses: [], tags: [], settings: { onboarded: true, dailyMode: false, haptics: true, reportNotes: '', reportMonths: 3 } });
 
 describe('Codex review', () => {
+  beforeEach(() => jest.useFakeTimers({ doNotFake: ['setTimeout', 'nextTick', 'setImmediate', 'queueMicrotask'] }));
+  afterEach(() => jest.useRealTimers());
   test('1: a storage error while opening the diary turns saving off instead of crashing the app at launch', () => {
     const notify = jest.fn();
     let store!: Store;
@@ -392,8 +394,8 @@ describe('Codex review', () => {
   });
 
   test('3: a save that fails is kept and saved later: on the next change, on return to the app, and by the timed retry', () => {
-    jest.useFakeTimers();
-    try {
+    jest.useFakeTimers(); // all timers, so the retry can be stepped
+    {
       const opts = { failWrites: true };
       const { store, rows, foreground } = loadStore(opts);
       const a = store.startAttack(2);
@@ -414,7 +416,7 @@ describe('Codex review', () => {
       jest.advanceTimersByTime(30_000); // storage freed while the app stayed open
       expect(rows.entry.has(c.id)).toBe(true);
       expect(jest.getTimerCount()).toBe(0); // nothing left to retry, so the retry stops
-    } finally { jest.useRealTimers(); }
+    }
   });
 
   test('4: a failed subscription check is said as such, kept when prices load, and checked again', async () => {
