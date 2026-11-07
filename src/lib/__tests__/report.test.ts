@@ -95,3 +95,16 @@ test('rule 40s: "Last month" around a month end and a leap day, the day before, 
     attack('out', new Date(2026, 8, 1, 23, 50).getTime(), new Date(2026, 8, 1, 23, 55).getTime(), 2)], doses: [] };
   expect(reportData(edge, 1, new Date(2026, 9, 1, 18).getTime()).attacks.map(a => a.id)).toEqual(['in']);
 });
+
+test('Codex review 6: symptoms and triggers on daily ratings are shown, never "None recorded" when the days carry them', () => {
+  const day = (id: string, key: string, tags: string[]): Entry =>
+    ({ id, kind: 'day', startAt: 0, endAt: null, severity: 1, day: key, notes: '', tags, createdAt: 0, updatedAt: 0 });
+  const d: Data = { ...data, entries: [attack('a9', at(9, 2, 9), at(9, 2, 12), 2), day('d8', '2026-09-03', ['s1', 't1']), day('d9', '2026-09-04', ['s1'])] };
+  const r = reportData(d, 1, NOW);
+  expect(r).toMatchObject({ ratedDays: 2, daySymptoms: [['Nausea', 2]], dayTriggers: [['Poor sleep', 1]], symptoms: [], triggers: [] });
+  const html = reportHtml(d, r, '');
+  expect(html).not.toContain('None recorded');
+  expect(html).toContain('None on headache entries');
+  expect(html).toContain('Symptoms (from headache entries)');
+  expect(html).toContain('<b>On daily ratings</b> (2 rated days): symptoms Nausea 2 of 2; possible triggers Poor sleep 1 of 2.');
+});

@@ -21,12 +21,16 @@ function loadStore(opts: { failWrites?: boolean; loadThrows?: boolean } = {}) {
     replaceAll: jest.fn(() => { if (opts.failWrites) throw new Error('full'); }),
   };
   let store!: Store;
+  const handlers: ((s: string) => void)[] = [];
   jest.isolateModules(() => {
     jest.doMock('../db', () => db);
     jest.doMock('@/components/confirm', () => ({ notify, confirm: jest.fn() }));
+    const rn = require('react-native');
+    jest.spyOn(rn.AppState, 'addEventListener').mockImplementation(((_: string, h: (s: string) => void) => { handlers.push(h); return { remove() {} }; }) as never);
     store = require('../store');
   });
-  return { store, rows, notify, db };
+  const foreground = () => handlers.forEach(h => h('active'));
+  return { store, rows, notify, db, foreground };
 }
 
 describe('the diary store', () => {
@@ -352,5 +356,81 @@ describe('checklist pass', () => {
     const { isTagType } = require('../model');
     expect(['symptom', 'trigger'].map(isTagType)).toEqual([true, true]);
     expect(['junk', '', undefined, ['symptom'], 'Symptom'].map(isTagType)).toEqual([false, false, false, false, false]);
+  });
+});
+
+// ---------------- Codex review, 7 Nov 2026: each test fails on the code before that review ----------------
+const EMPTY = (): Data => ({ entries: [], medicines: [], doses: [], tags: [], settings: { onboarded: true, dailyMode: false, haptics: true, reportNotes: '', reportMonths: 3 } });
+
+describe('Codex review', () => {
+  test('1: a storage error while opening the diary turns saving off instead of crashing the app at launch', () => {
+    const notify = jest.fn();
+    let store!: Store;
+    expect(() => jest.isolateModules(() => {
+      jest.doMock('expo-sqlite', () => ({ openDatabaseSync: () => { throw new Error('unable to open database file'); } }));
+      jest.doMock('@/components/confirm', () => ({ notify, confirm: jest.fn() }));
+      store = require('../store'); // the real phone storage module, over the failing SQLite
+    })).not.toThrow();
+    expect(store.savingIsOff()).toBe(true);
+    store.startAttack(2);
+    expect(notify.mock.calls.map(c => c[0])).toEqual(['Not saving']);
+  });
+
+  test('2: a restore whose write fails keeps the old diary on screen and reports failure', () => {
+    const { store, db } = loadStore();
+    store.startAttack(2);
+    db.replaceAll.mockImplementation(() => { throw new Error('database or disk is full'); });
+    expect(store.replaceAllData(EMPTY())).toBe(false);
+    expect(store.getData().entries.map(e => e.severity)).toEqual([2]);
+    db.replaceAll.mockImplementation(() => {});
+    expect(store.replaceAllData(EMPTY())).toBe(true);
+    expect(store.getData().entries).toEqual([]);
+  });
+
+  test('3: a save that fails is kept and saved later: on the next change, on return to the app, and by the timed retry', () => {
+    jest.useFakeTimers();
+    try {
+      const opts = { failWrites: true };
+      const { store, rows, foreground } = loadStore(opts);
+      const a = store.startAttack(2);
+      expect(rows.entry.has(a.id)).toBe(false);
+      opts.failWrites = false;
+      store.setSetting('haptics', false); // the next change
+      expect(rows.entry.get(a.id)).toMatchObject({ severity: 2 });
+
+      opts.failWrites = true;
+      const b = store.startAttack(3);
+      opts.failWrites = false;
+      foreground(); // back to the app
+      expect(rows.entry.has(b.id)).toBe(true);
+
+      opts.failWrites = true;
+      const c = store.startAttack(1);
+      opts.failWrites = false;
+      jest.advanceTimersByTime(30_000); // storage freed while the app stayed open
+      expect(rows.entry.has(c.id)).toBe(true);
+      expect(jest.getTimerCount()).toBe(0); // nothing left to retry, so the retry stops
+    } finally { jest.useRealTimers(); }
+  });
+
+  test('4: a failed subscription check is said as such, kept when prices load, and checked again', async () => {
+    const subs = jest.fn(async (): Promise<{ productId: string; isActive: boolean }[]> => { throw new Error('offline'); });
+    const { plus } = loadPlus({ initConnection: jest.fn(async () => true), getActiveSubscriptions: subs });
+    await plus.startPlus();
+    expect(peek(plus).offers).toHaveLength(2); // prices loaded...
+    expect(peek(plus).checkError).toMatch(/Couldn't check your subscription/); // ...and the failed check is not cleared by them
+    subs.mockImplementation(async () => active());
+    await plus.checkAgain();
+    expect(peek(plus)).toMatchObject({ status: 'plus', checkError: null });
+  });
+
+  test('5: an empty price list is a failure with Try again, not "Getting prices" for ever', async () => {
+    const products = jest.fn(async () => [] as object[]);
+    const { plus } = loadPlus({ initConnection: jest.fn(async () => true), getActiveSubscriptions: jest.fn(async () => []), fetchProducts: products });
+    await plus.startPlus();
+    expect(peek(plus).error).toMatch(/Couldn't get prices/);
+    products.mockImplementation(async () => [{ id: 'app.dimroom.plus.yearly', displayPrice: '£24.99' }]);
+    await plus.loadOffers();
+    expect(peek(plus)).toMatchObject({ error: null, offers: [{ id: 'app.dimroom.plus.yearly', price: '£24.99' }] });
   });
 });
