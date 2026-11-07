@@ -7,7 +7,7 @@ import { EntryRow, fmtDay, fmtTime, openEntry } from '@/components/entry-row';
 import { Body, Button, Card, Chip, Chips, H2, HEADING_MAX, Muted, Screen, Stats } from '@/components/ui';
 import { dailyRating, dateKey, duration, medicineDays, monthSummary, ongoing } from '@/lib/model';
 import { usePlus } from '@/lib/plus';
-import { endAttack, rateDay, recentlyDeleted, undoDelete, updateEntry, useData, useNow } from '@/lib/store';
+import { endAttack, rateDay, undoDelete, updateEntry, useData, useNow, useRecentlyDeleted } from '@/lib/store';
 import { C, F, SEV, SEV_NAME, SEV_TEXT } from '@/theme';
 
 const headFmt = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -16,6 +16,7 @@ export default function Today() {
   const d = useData();
   const now = useNow(1000 * 5);
   const plus = usePlus().has;
+  const deleted = useRecentlyDeleted(now);
   if (!d.settings.onboarded) return <Redirect href="/welcome" />;
 
   const { entries, doses, medicines, settings } = d;
@@ -27,7 +28,6 @@ export default function Today() {
   const rating = dailyRating(entries, todayKey);
   const recent = [...entries].sort((a, b) => b.startAt - a.startAt).filter(e => e !== live).slice(0, 5);
   const limited = plus ? medicines.filter(x => !x.hidden && x.limitDays) : [];
-  const deleted = recentlyDeleted(now);
 
   return (
     <Screen>

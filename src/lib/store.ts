@@ -128,9 +128,11 @@ export function removeEntry(id: string) {
   commit({ entries: data.entries.filter(x => x.id !== id), doses: data.doses.filter(d => d.entryId !== id) });
 }
 
-/** The entry deleted in the last few seconds, for the Undo bar. */
-export function recentlyDeleted(now: number, withinMs = 8000) {
-  return lastDeleted && now - lastDeleted.at < withinMs ? lastDeleted : null;
+/** The entry deleted in the last few seconds, for the Undo bar. A hook, so the screen reads it as state (with the React
+ *  Compiler a plain call in render could be memoised and keep showing a bar that Undo already cleared). */
+export function useRecentlyDeleted(now: number, withinMs = 8000) {
+  const last = useSyncExternalStore(subscribe, () => lastDeleted, () => lastDeleted);
+  return last && now - last.at < withinMs ? last : null;
 }
 
 export function undoDelete() {

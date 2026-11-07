@@ -236,6 +236,25 @@ describe('checklist pass', () => {
     spy.mockRestore();
   });
 
+  test('rule 29: the Undo bar is read as state, so it goes the moment Undo is pressed and comes the moment an entry is deleted', async () => {
+    let store!: Store;
+    let rntl!: typeof import('@testing-library/react-native');
+    jest.isolateModules(() => {
+      jest.doMock('../db', () => ({ loadAll: () => { throw new Error('none'); }, put: jest.fn(), del: jest.fn(), putSetting: jest.fn(), replaceAll: jest.fn() }));
+      jest.doMock('@/components/confirm', () => ({ notify: jest.fn(), confirm: jest.fn() }));
+      store = require('../store');
+      rntl = require('@testing-library/react-native');
+    });
+    const e = store.startAttack(2, Date.now() - 3_600_000, Date.now() - 60_000);
+    const now = Date.now();
+    const h = await rntl.renderHook(() => store.useRecentlyDeleted(now));
+    expect(h.result.current).toBeNull();
+    await rntl.act(async () => store.removeEntry(e.id));
+    expect(h.result.current?.entry.id).toBe(e.id);
+    await rntl.act(async () => store.undoDelete());
+    expect(h.result.current).toBeNull();
+  });
+
   test('renaming a symptom or trigger: trimmed, never blank, never onto another name on the same list', () => {
     const { store, rows } = loadStore();
     const [nausea, light] = store.getData().tags.filter(t => t.type === 'symptom');
