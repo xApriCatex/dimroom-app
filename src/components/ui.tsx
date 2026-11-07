@@ -71,6 +71,10 @@ export function Button({ label, onPress, kind = 'primary', big, hint, bg, color 
   );
 }
 
+/** What a screen reader hears for a chip. aria-checked as well as accessibilityState: the web drops the latter. */
+export const chipA11y = (label: string, on: boolean) =>
+  ({ accessibilityRole: 'checkbox', accessibilityState: { checked: on }, 'aria-checked': on, accessibilityLabel: label }) as const;
+
 /** A choice that can be on or off (severity, symptom, trigger, relief). */
 // flex: equal widths in one row; the label shrinks a little rather than break a word. At large text sizes the chips wrap to new lines instead.
 export function Chip({ label, on, onPress, bg, color, flex }: { label: string; on: boolean; onPress: () => void; bg?: string; color?: string; flex?: boolean }) {
@@ -78,10 +82,7 @@ export function Chip({ label, on, onPress, bg, color, flex }: { label: string; o
   return (
     <Pressable
       onPress={() => { tap(); onPress(); }}
-      accessibilityRole="checkbox"
-      accessibilityState={{ checked: on }}
-      aria-checked={on}
-      accessibilityLabel={label}
+      {...chipA11y(label, on)}
       style={({ pressed }) => [st.chip, flex && (big ? { flexGrow: 1 } : st.chipFlex), on && { backgroundColor: bg ?? C.accent, borderColor: bg ?? C.accent }, pressed && { opacity: 0.75 }]}>
       <Text style={[st.chipText, on && { color: color ?? C.accentText }]} numberOfLines={flex && !big ? 1 : undefined} adjustsFontSizeToFit={flex && !big} minimumFontScale={0.75}>{label}</Text>
     </Pressable>
