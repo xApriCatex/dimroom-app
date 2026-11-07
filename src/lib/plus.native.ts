@@ -33,10 +33,15 @@ export function usePlus() {
 }
 
 /** Asks Apple which subscriptions are active. Returns whether the check itself worked. */
+let asked = 0;
 export async function refreshPlus(): Promise<boolean> {
   if (!iap) return false;
+  // Checks can overlap (coming back to the app, the hourly check, a purchase finishing). Only the newest answer counts,
+  // so an older "not subscribed" that arrives late never locks a purchase that just went through.
+  const mine = ++asked;
   try {
     const subs = await iap.getActiveSubscriptions(SKUS);
+    if (mine !== asked) return true;
     set({ status: subs.some(s => s.isActive && SKUS.includes(s.productId)) ? 'plus' : 'free' });
     return true;
   } catch {
