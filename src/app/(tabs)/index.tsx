@@ -12,7 +12,7 @@ import { askIfCalm, rateDue } from '@/lib/rate';
 import { endAttack, getData, isSaved, rateDay, setSetting, undoDelete, updateEntry, useData, useNow, useRecentlyDeleted, useSavingIsOff, useUnsaved } from '@/lib/store';
 import { C, F, SEV, SEV_NAME, SEV_TEXT } from '@/theme';
 
-const headFmt = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+const headFmt = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
 
 export default function Today() {
   const d = useData();

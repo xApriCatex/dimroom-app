@@ -5,8 +5,8 @@ import { useBigText } from '@/components/ui';
 import { duration, type Entry, entryDayMs } from '@/lib/model';
 import { C, F, SEV, SEV_NAME, SEV_TEXT } from '@/theme';
 
-const dayFmt = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
-const timeFmt = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
+const dayFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+const timeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 
 export function fmtDay(ms: number) { return dayFmt.format(ms); }
 export function fmtTime(ms: number) { return timeFmt.format(ms); }

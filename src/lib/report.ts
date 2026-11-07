@@ -15,8 +15,8 @@ export type ReportData = {
   severity: Map<string, number>;
 };
 
-const monthName = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' });
-const shortMonth = new Intl.DateTimeFormat('en-GB', { month: 'short' });
+const monthName = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });
+const shortMonth = new Intl.DateTimeFormat(undefined, { month: 'short' });
 
 /** Report numbers for the last `months` months up to `now` (3 months on 3 Oct = 4 Jul to 3 Oct). */
 export function reportData(d: Data, months: number, now: number): ReportData {
@@ -95,9 +95,9 @@ export function reportData(d: Data, months: number, now: number): ReportData {
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const SHADE = ['#ffffff', '#d9dde6', '#8e9ab3', '#2f3d5c'];
 const SEV_WORD = ['None', 'Mild', 'Moderate', 'Severe'];
-const dayFmt = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: '2-digit', month: 'short' });
-const dateFmt = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-const timeFmt = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
+const dayFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: '2-digit', month: 'short' });
+const dateFmt = new Intl.DateTimeFormat(undefined, { day: '2-digit', month: 'short', year: 'numeric' });
+const timeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 
 /** Two A4 pages of plain, printable HTML (light, even though the app is dark: doctors print it). */
 export function reportHtml(d: Data, r: ReportData, notes: string): string {
