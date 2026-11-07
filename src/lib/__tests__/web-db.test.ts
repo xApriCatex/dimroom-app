@@ -1,0 +1,41 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- the browser storage file is loaded by its own name */
+// Rule 41a for the browser preview: nothing stored is a new diary; something stored that can't be read is an error,
+// never an empty diary that the next save would write over.
+type WebDb = typeof import('../db');
+
+const KEY = 'dimroom.v2';
+let box: Map<string, string>;
+let web!: WebDb;
+
+beforeEach(() => {
+  box = new Map();
+  (globalThis as { localStorage?: unknown }).localStorage = {
+    getItem: (k: string) => box.get(k) ?? null,
+    setItem: (k: string, v: string) => { box.set(k, v); },
+  };
+  jest.isolateModules(() => { web = require('../db.ts'); });
+});
+afterEach(() => { delete (globalThis as { localStorage?: unknown }).localStorage; });
+
+test('rule 41a: nothing stored yet opens a new, empty diary', () => {
+  expect(web.loadAll().entries).toEqual([]);
+});
+
+test.each([
+  ['cut-off text', '{"entries":[{"id":"a"'],
+  ['not an object', '42'],
+  ['a list that is not a list', '{"entries":"oops","medicines":[],"doses":[],"tags":[]}'],
+])('rule 41a: a stored diary that cannot be read is an error, and a save does not write over it (%s)', (_, text) => {
+  box.set(KEY, text);
+  expect(() => web.loadAll()).toThrow();
+  expect(() => web.put('entry', { id: 'new' })).toThrow();
+  expect(box.get(KEY)).toBe(text);
+});
+
+test('a good diary still loads, and a missing list reads as empty', () => {
+  box.set(KEY, JSON.stringify({ entries: [{ id: 'e1' }], settings: { haptics: false } }));
+  const d = web.loadAll();
+  expect(d.entries).toEqual([{ id: 'e1' }]);
+  expect(d.medicines).toEqual([]);
+  expect(d.settings.haptics).toBe(false);
+});

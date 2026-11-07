@@ -90,6 +90,11 @@ export function useData(): Data {
   return useSyncExternalStore(subscribe, () => data, () => data);
 }
 
+/** The same as a hook, so a screen reads it as state (the React Compiler may memoise a plain call in render). */
+export function useSavingIsOff(): boolean {
+  return useSyncExternalStore(subscribe, savingIsOff, savingIsOff);
+}
+
 export function getData(): Data {
   return data;
 }
