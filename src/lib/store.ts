@@ -131,6 +131,7 @@ export function removeEntry(id: string) {
 /** The entry deleted in the last few seconds, for the Undo bar. A hook, so the screen reads it as state (with the React
  *  Compiler a plain call in render could be memoised and keep showing a bar that Undo already cleared). */
 export function useRecentlyDeleted(now: number, withinMs = 8000) {
+  console.log("HOOK", now, lastDeleted && lastDeleted.at);
   const last = useSyncExternalStore(subscribe, () => lastDeleted, () => lastDeleted);
   return last && now - last.at < withinMs ? last : null;
 }
