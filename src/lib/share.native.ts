@@ -22,7 +22,9 @@ export async function shareText(text: string, name: string, mimeType: string) {
 
 /** Removes the copies of reports, exports, backups and picked files left in the app's cache, so Delete everything leaves nothing. */
 export function clearFiles() {
-  for (const f of Paths.cache.list()) {
+  let files: { delete(): void }[] = [];
+  try { files = Paths.cache.list(); } catch { return; }
+  for (const f of files) {
     try { f.delete(); } catch { /* a file the system is still using goes with the app's next cache clear */ }
   }
 }
