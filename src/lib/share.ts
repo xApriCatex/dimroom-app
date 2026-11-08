@@ -17,6 +17,8 @@ export async function shareText(text: string, name: string, mimeType: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+export function clearFiles() { /* the browser keeps no copies */ }
+
 export async function pickText(): Promise<string | null> {
   return new Promise(resolve => {
     const input = document.createElement('input');

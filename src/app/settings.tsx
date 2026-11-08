@@ -8,7 +8,7 @@ import { Group, H2, Muted, Row, Screen, SwitchRow } from '@/components/ui';
 import { readBackup, toBackup } from '@/lib/backup';
 import { toCsv } from '@/lib/csv';
 import { dateKey } from '@/lib/model';
-import { pickText, shareText } from '@/lib/share';
+import { clearFiles, pickText, shareText } from '@/lib/share';
 import { usePlus } from '@/lib/plus';
 import { SITE } from '@/lib/plus-common';
 import { deleteEverything, getData, readyToExport, replaceAllData, setSetting, useData } from '@/lib/store';
@@ -48,6 +48,7 @@ export default function Settings() {
     if (!(await confirm('Delete everything?', `This removes all ${n} entries, your medicines and notes from this phone. Save a backup first if you might want them.`, 'Continue'))) return;
     if (!(await confirm('Are you sure?', 'This cannot be undone.', 'Delete everything'))) return;
     if (!deleteEverything()) notify("Couldn't delete", "Dimroom couldn't write to this phone's storage, so nothing was deleted. Your diary is as it was.");
+    else clearFiles();
   };
 
   return (

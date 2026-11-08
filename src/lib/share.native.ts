@@ -20,6 +20,13 @@ export async function shareText(text: string, name: string, mimeType: string) {
   await Sharing.shareAsync(f.uri, { mimeType, dialogTitle: 'Save or send' });
 }
 
+/** Removes the copies of reports, exports, backups and picked files left in the app's cache, so Delete everything leaves nothing. */
+export function clearFiles() {
+  for (const f of Paths.cache.list()) {
+    try { f.delete(); } catch { /* a file the system is still using goes with the app's next cache clear */ }
+  }
+}
+
 /** Lets the user pick a backup file; returns its text, or null if they cancelled. */
 export async function pickText(): Promise<string | null> {
   const r = await DocumentPicker.getDocumentAsync({ type: ['application/json', 'public.json', '*/*'], copyToCacheDirectory: true });
