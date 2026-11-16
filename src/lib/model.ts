@@ -30,6 +30,13 @@ export const RELIEF_NAME: Record<string, string> = { good: 'Helped', partial: 'H
 export const HOUR = 3_600_000;
 export const DAY = 24 * HOUR;
 
+// 42s: the backup loader keeps only times after 1 January 1990 (UTC), so nothing earlier may be saved, or every later
+// restore of the diary is refused. The second of January is the first local day that is after it in every time zone.
+export const FIRST_DAY = '1990-01-02';
+export const EARLIEST = new Date(1990, 0, 2).getTime();
+/** A time moved up to the earliest one the app keeps. */
+export const notBeforeEarliest = (ms: number) => Math.max(EARLIEST, ms);
+
 /** Local calendar date of a moment, as 'YYYY-MM-DD'. */
 export function dateKey(ms: number): string {
   const d = new Date(ms);

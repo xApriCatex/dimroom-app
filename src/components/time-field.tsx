@@ -3,6 +3,7 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { useBigText } from '@/components/ui';
+import { EARLIEST } from '@/lib/model';
 
 import { C, F } from '@/theme';
 
@@ -19,7 +20,7 @@ export function TimeField({ label, value, onChange, min, max }: Props) {
         display="compact"
         themeVariant="dark"
         accentColor={C.text}
-        minimumDate={min ? new Date(min) : undefined}
+        minimumDate={new Date(Math.max(min ?? EARLIEST, EARLIEST))} // 42s: never before the first time a backup keeps
         maximumDate={max ? new Date(max) : undefined}
         onChange={(_, d) => d && onChange(d.getTime())}
         accessibilityLabel={label}

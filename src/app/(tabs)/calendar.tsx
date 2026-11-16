@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { EntryRow, openEntry } from '@/components/entry-row';
 import { Button, Chip, Chips, H2, HEADING_MAX, Muted, Screen, stateA11y, tap, Title } from '@/components/ui';
-import { dailyRating, dateKey, daySeverities, entriesOn, monthGrid, monthSummary, pastAttackTimes } from '@/lib/model';
+import { dailyRating, dateKey, daySeverities, entriesOn, FIRST_DAY, monthGrid, monthSummary, pastAttackTimes } from '@/lib/model';
 import { usePlus } from '@/lib/plus';
 import { rateDay, startAttack, useData, useNow } from '@/lib/store';
 import { C, F, SEV, SEV_NAME, SEV_TEXT } from '@/theme';
@@ -25,6 +25,8 @@ export default function Calendar() {
   const sum = monthSummary(entries, ym.y, ym.m, now, doses);
   const shift = (n: number) => { tap(); setYm(({ y, m }) => { const d = new Date(y, m + n, 1); return { y: d.getFullYear(), m: d.getMonth() }; }); };
   const isFuture = new Date(ym.y, ym.m + 1, 1).getTime() > now; // no paging past the current month
+  const isFirst = ym.y * 12 + ym.m <= 1990 * 12; // 42s: no paging before the first month a backup keeps
+  const canLog = picked <= today && picked >= FIRST_DAY;
   const pickedEntries = entriesOn(entries, picked, now);
   const [py, pm, pd] = picked.split('-').map(Number);
 
@@ -32,7 +34,7 @@ export default function Calendar() {
     <Screen>
       <Title>Calendar</Title>
       <View style={st.head}>
-        <Pressable onPress={() => shift(-1)} accessibilityRole="button" accessibilityLabel="Previous month" style={st.arrow} hitSlop={8}>
+        <Pressable onPress={() => shift(-1)} disabled={isFirst} accessibilityRole="button" accessibilityLabel="Previous month" {...stateA11y({ disabled: isFirst })} style={[st.arrow, isFirst && { opacity: 0.3 }]} hitSlop={8}>
           <Text style={st.arrowText} maxFontSizeMultiplier={1}>‹</Text>
         </Pressable>
         <View style={{ alignItems: 'center', flex: 1 }}>
@@ -77,7 +79,7 @@ export default function Calendar() {
       </View>
 
       <H2>{dayFmt.format(new Date(py, pm - 1, pd))}</H2>
-      {settings.dailyMode && picked <= today && (plus.has || dailyRating(entries, picked)) && (
+      {settings.dailyMode && canLog && (plus.has || dailyRating(entries, picked)) && (
         <Chips>
           {[0, 1, 2, 3].map(s => (
             <Chip key={s} flex label={SEV_NAME[s]} on={dailyRating(entries, picked)?.severity === s} bg={s ? SEV[s] : C.accent} color={s ? SEV_TEXT[s] : C.accentText}
@@ -88,7 +90,7 @@ export default function Calendar() {
       {pickedEntries.length
         ? <View>{pickedEntries.map(e => <EntryRow key={e.id} e={e} now={now} medicine={doses.some(x => x.entryId === e.id)} />)}</View>
         : <Muted>Nothing logged on this day.</Muted>}
-      {picked <= today && (
+      {canLog && (
         <Button label="Add a headache on this day" kind="quiet" onPress={() => {
           openEntry(startAttack(2, ...pastAttackTimes(picked, now)).id);
         }} />

@@ -6,7 +6,7 @@ import { notify } from '@/components/confirm';
 
 import * as raw from './db';
 import {
-  type Data, DEFAULT_SETTINGS, type Dose, type Entry, type Medicine, newId, noonOf, type Relief, SEED_SYMPTOMS, SEED_TRIGGERS,
+  type Data, DEFAULT_SETTINGS, type Dose, type Entry, FIRST_DAY, type Medicine, newId, noonOf, notBeforeEarliest, type Relief, SEED_SYMPTOMS, SEED_TRIGGERS,
   type Settings, type Tag,
 } from './model';
 
@@ -191,7 +191,7 @@ function putEntry(e: Entry) {
 // ---- entries ----
 export function startAttack(severity: number, at = Date.now(), endAt: number | null = null): Entry {
   const now = Date.now();
-  const e: Entry = { id: newId(), kind: 'attack', startAt: at, endAt, severity, day: null, notes: '', tags: [], createdAt: now, updatedAt: now };
+  const e: Entry = { id: newId(), kind: 'attack', startAt: notBeforeEarliest(at), endAt: endAt === null ? null : notBeforeEarliest(endAt), severity, day: null, notes: '', tags: [], createdAt: now, updatedAt: now };
   putEntry(e);
   return e;
 }
@@ -200,6 +200,8 @@ export function updateEntry(id: string, changes: Partial<Omit<Entry, 'id' | 'cre
   const e = data.entries.find(x => x.id === id);
   if (!e) return;
   const next = { ...e, ...changes, updatedAt: Date.now() };
+  next.startAt = notBeforeEarliest(next.startAt); // 42s: a time the backup loader would refuse is never saved
+  if (next.endAt !== null) next.endAt = notBeforeEarliest(next.endAt);
   // A start moved past the end (typed, not picked) pulls the end along, so a length is never negative.
   if (next.kind === 'attack' && next.endAt !== null && next.endAt < next.startAt) next.endAt = next.startAt;
   putEntry(next);
@@ -217,6 +219,7 @@ export function toggleTag(entryId: string, tagId: string) {
 
 /** One rating per day; picking another rating replaces it (spec check 5). */
 export function rateDay(key: string, severity: number) {
+  if (key < FIRST_DAY) return; // 42s: a day the backup loader would refuse is never rated
   const existing = data.entries.find(e => e.kind === 'day' && e.day === key);
   if (existing) return updateEntry(existing.id, { severity });
   const now = Date.now();
@@ -239,7 +242,9 @@ export function removeEntry(id: string) {
  *  Compiler a plain call in render could be memoised and keep showing a bar that Undo already cleared). */
 export function useRecentlyDeleted(now: number, withinMs = 8000) {
   const last = useSyncExternalStore(subscribe, () => lastDeleted, () => lastDeleted);
-  return last && now - last.at < withinMs ? last : null;
+  // 42o: a clock put back after the delete makes the age negative; the bar still ends, rather than waiting for the clock
+  // to catch up. A screen's own "now" may run a few seconds behind the delete, so a small negative age still shows it.
+  return last && Math.abs(now - last.at) < withinMs ? last : null;
 }
 
 export function undoDelete() {
@@ -253,7 +258,7 @@ export function undoDelete() {
 
 // ---- doses ----
 export function addDose(medicineId: string, entryId: string | null, takenAt = Date.now()): Dose {
-  const d: Dose = { id: newId(), entryId, medicineId, takenAt, relief: null };
+  const d: Dose = { id: newId(), entryId, medicineId, takenAt: notBeforeEarliest(takenAt), relief: null };
   db.put('dose', d);
   commit({ doses: [...data.doses, d] });
   return d;
@@ -263,6 +268,7 @@ export function updateDose(id: string, changes: Partial<{ takenAt: number; relie
   const d = data.doses.find(x => x.id === id);
   if (!d) return;
   const next = { ...d, ...changes };
+  next.takenAt = notBeforeEarliest(next.takenAt);
   db.put('dose', next);
   commit({ doses: data.doses.map(x => (x.id === id ? next : x)) });
 }
