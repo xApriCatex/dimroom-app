@@ -17,6 +17,8 @@ const MIGRATIONS = [
    CREATE INDEX dose_taken ON dose (taken_at);
    CREATE TABLE tag (id TEXT PRIMARY KEY NOT NULL, type TEXT NOT NULL, label TEXT NOT NULL, hidden INTEGER NOT NULL DEFAULT 0, sort INTEGER NOT NULL DEFAULT 0);
    CREATE TABLE setting (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);`,
+  // The app's own bookkeeping, never part of the diary: whether this file has been rebuilt once since 1.0 (rule 42i).
+  `CREATE TABLE meta (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);`,
 ];
 
 // Opened on first use, not when the file loads: a storage error while opening or migrating then throws from loadAll,
@@ -35,17 +37,20 @@ function open(): SQLite.SQLiteDatabase {
       d.execSync(`PRAGMA user_version = ${i + 1}`);
     });
   }
-  // Build 6 (1.0) did not overwrite deleted rows, so text deleted there can still sit in free space in the file. Rebuilding
-  // the file once whenever free space is left scrubs it; after that, deletes overwrite in place (rule 42i).
-  scrub(d);
+  // Build 6 (1.0) did not overwrite deleted rows, so text deleted there can still sit in the file: in whole free pages and
+  // in the unused gaps of pages still in use. Rebuilding the file once scrubs both; after that, deletes overwrite in
+  // place (rule 42i). If the rebuild cannot run (file busy), the next launch tries again.
+  scrub(d, !d.getFirstSync("SELECT 1 AS done FROM meta WHERE key = 'scrubbed'"));
   opened = d;
   return d;
 }
 
-function scrub(d: SQLite.SQLiteDatabase) {
+function scrub(d: SQLite.SQLiteDatabase, always: boolean) {
   try {
     const free = d.getFirstSync<{ freelist_count: number }>('PRAGMA freelist_count')?.freelist_count ?? 0;
-    if (free > 0) d.execSync('VACUUM');
+    if (!always && free === 0) return;
+    d.execSync('VACUUM');
+    d.runSync("INSERT OR REPLACE INTO meta (key, value) VALUES ('scrubbed', '1')");
   } catch { /* the diary still works; the next launch tries again */ }
 }
 
@@ -95,6 +100,6 @@ export function replaceAll(d: Data) {
   // Rebuild the file so no freed page from before this version survives (rule 42i); if that fails, the next launch
   // rebuilds it. The app never turns on SQLite's write-ahead log (the journal is the default, deleted on each commit),
   // so the checkpoint is only a guard should that ever change.
-  scrub(db);
+  scrub(db, true);
   try { db.execSync('PRAGMA wal_checkpoint(TRUNCATE)'); } catch { /* no write-ahead log in use */ }
 }

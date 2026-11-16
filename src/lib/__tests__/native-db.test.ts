@@ -41,7 +41,7 @@ test('rule 42b: a new phone gets every table, and what is saved reads back the s
   const again = load().loadAll(); // a cold start reads the file, not memory
   expect(again).toEqual(d);
   const raw = fake().raw('dimroom.db');
-  expect(raw.prepare('PRAGMA user_version').get().user_version).toBe(2);
+  expect(raw.prepare('PRAGMA user_version').get().user_version).toBe(3);
   raw.close();
 });
 
@@ -109,6 +109,19 @@ test('rule 42i: text deleted under 1.0 is gone from the file once 1.0.1 opens it
   expect(fake().bytes('dimroom.db')).not.toContain('OLD-DELETED-NOTE-4410');
 });
 
+test('rule 42i: a short note deleted under 1.0, in a page still in use, is gone once 1.0.1 opens the file', () => {
+  const old = load('../../../test-support/build6/db.native');
+  old.replaceAll(diary());
+  old.put('entry', { ...diary().entries[0], id: 'e9', notes: 'SHORT-OLD-NOTE-5521' });
+  old.del('entry', 'e9'); // too short to free a page: it sits in a gap of a page the diary still uses
+  const raw = fake().raw('dimroom.db');
+  expect(raw.prepare('PRAGMA freelist_count').get().freelist_count).toBe(0);
+  raw.close();
+  expect(fake().bytes('dimroom.db')).toContain('SHORT-OLD-NOTE-5521'); // 1.0 really left it behind
+  expect(load().loadAll().entries).toHaveLength(diary().entries.length);
+  expect(fake().bytes('dimroom.db')).not.toContain('SHORT-OLD-NOTE-5521');
+});
+
 test('rule 42i: Delete everything after upgrading from 1.0 leaves none of the old diary, including what 1.0 had deleted', () => {
   diaryWithOldText();
   const db = load();
@@ -122,6 +135,8 @@ test('rule 42i: Delete everything after upgrading from 1.0 leaves none of the ol
 test('rule 42i: if the clean-up at launch could not run (file busy), Delete everything still removes what 1.0 had deleted', () => {
   diaryWithOldText();
   const other = fake().raw('dimroom.db') as unknown as { exec(sql: string): void; prepare(sql: string): { get(): unknown }; close(): void };
+  // The file already upgraded (its new bookkeeping table made) but not yet cleaned, as when a launch was cut short.
+  other.exec("CREATE TABLE meta (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL); PRAGMA user_version = 3;");
   other.exec('BEGIN');
   other.prepare('SELECT * FROM entry').get(); // another reader holds the file open through the launch
   const db = load();
