@@ -8,6 +8,7 @@ const mockLocked = new Set<string>(); // files the system still has open: deleti
 const mockDirs = new Set<string>(); // folders in the cache (iOS: a File made from a folder's address says it does not exist)
 const mockPrints: (() => void)[] = [];
 let mockListFails = false;
+const mockNoteAtDelete: boolean[] = []; // for each cache file deleted: was the clean-up already noted on disk?
 const mockShareAsync = jest.fn(async (_uri: string) => {});
 
 jest.mock('expo-print', () => ({
@@ -23,7 +24,11 @@ jest.mock('expo-file-system', () => {
     uri: string;
     constructor(a: string | { uri: string }, name?: string) { this.uri = name ? `${typeof a === 'string' ? a : a.uri}/${name}` : String(a); }
     get exists() { return mockDisk.has(this.uri); }
-    delete() { if (mockLocked.has(this.uri)) throw new Error('in use'); mockDisk.delete(this.uri); }
+    delete() {
+      if (mockLocked.has(this.uri)) throw new Error('in use');
+      if (this.uri.startsWith('cache/')) mockNoteAtDelete.push(mockDisk.has('document/cleanup-owed'));
+      mockDisk.delete(this.uri);
+    }
     move(to: File) { mockDisk.delete(this.uri); mockDisk.add(to.uri); this.uri = to.uri; }
     create() { mockDisk.add(this.uri); }
     write() {}
@@ -47,6 +52,7 @@ beforeEach(() => {
   mockDisk.clear();
   mockLocked.clear();
   mockDirs.clear();
+  mockNoteAtDelete.length = 0;
   mockPrints.length = 0;
   mockListFails = false;
   mockShareAsync.mockClear();
@@ -144,4 +150,21 @@ test('an ordinary launch deletes nothing', () => {
   mockDisk.add('cache/Dimroom report.pdf');
   share.finishCleanup();
   expect([...mockDisk]).toEqual(['cache/Dimroom report.pdf']);
+});
+
+test('Delete everything notes the clean-up on disk before deleting anything, so an app closed halfway still finishes', () => {
+  mockDisk.add('cache/a.csv');
+  mockDisk.add('cache/b.json');
+  share.clearFiles();
+  expect(mockNoteAtDelete).toEqual([true, true]);
+  expect([...mockDisk]).toEqual([]); // and the note goes once all is done
+});
+
+test('an old report still stuck does not make every later share wipe the exports made since (Codex read 3)', async () => {
+  mockDisk.add('cache/old report.pdf');
+  mockLocked.add('cache/old report.pdf');
+  share.clearFiles();
+  await share.shareText('a,b', 'fresh.csv', 'text/csv');
+  await share.shareText('c,d', 'other.csv', 'text/csv');
+  expect([...mockDisk].filter(u => u.startsWith('cache/')).sort()).toEqual(['cache/fresh.csv', 'cache/old report.pdf', 'cache/other.csv']);
 });

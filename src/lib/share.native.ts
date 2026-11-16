@@ -26,9 +26,16 @@ function noteOwed() {
   } catch { /* the note is a backup for the in-memory list; this run still retries */ }
 }
 
+// The note on disk is read once per run, at launch or the first share: it speaks of an earlier run's files, and files
+// made in this run after that are not to be wiped again because an old one is still stuck (Codex read 3).
+let lastRunChecked = false;
+
 function retry() {
   let fromLastRun = false;
-  try { fromLastRun = owed().exists; } catch {}
+  if (!lastRunChecked) {
+    lastRunChecked = true;
+    try { fromLastRun = owed().exists; } catch {}
+  }
   if (clearPending || fromLastRun) clearFiles(false);
   else { for (const f of [...stuck.values()]) remove(f); noteOwed(); }
 }
@@ -70,6 +77,8 @@ export async function shareText(text: string, name: string, mimeType: string) {
 /** Removes the copies of reports, exports, backups and picked files left in the app's cache, so Delete everything leaves nothing. */
 export function clearFiles(wipe = true) {
   if (wipe) wipes++;
+  // Noted before anything is deleted, so an app closed halfway through still finishes at the next launch.
+  try { if (!owed().exists) owed().create(); } catch {}
   let files: Removable[] = [];
   try { files = Paths.cache.list(); clearPending = false; } catch { clearPending = true; }
   for (const f of files) remove(f);
