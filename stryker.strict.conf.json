@@ -17,9 +17,10 @@
     "src/lib/plus.native.ts",
     "src/lib/rate.ts"
   ],
-  "coverageAnalysis": "off",
+  "coverageAnalysis": "perTest",
   "reporters": [
-    "json"
+    "json",
+    "progress-append-only"
   ],
   "jsonReporter": {
     "fileName": "reports/mutation/strict.json"
