@@ -94,6 +94,7 @@ export default function Today() {
 
       {unsaved.size > 0 && (
         <Card>
+          {/* no-announce: spoken by the effect above in its own words, once when saving starts failing; a count read aloud would go stale */}
           <Muted style={{ color: C.text }} accessibilityRole="alert" accessibilityLiveRegion="polite">
             {unsaved.size === 1 ? '1 change is' : `${unsaved.size} changes are`} not saved yet: this phone's storage refused it. Dimroom keeps trying. Freeing some space on the phone helps.
           </Muted>
