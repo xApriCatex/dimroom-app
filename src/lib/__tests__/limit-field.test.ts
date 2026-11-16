@@ -56,3 +56,19 @@ test('a number followed by a word in any script counts; followed by symbols or s
   expect([parseLimit('10 أيام'), parseLimit('10 días'), parseLimit('10 दिन')]).toEqual([10, 10, 10]);
   expect([parseLimit('10 /'), parseLimit('10 %'), parseLimit('10 days/garbage'), parseLimit('10 #')]).toEqual([null, null, null, null]);
 });
+
+// Mutation run 2026-11-16: the fallback table lost the 9 of every non-Western script, and two spaces lost the limit.
+test('on a phone with no Unicode digit classes, a 9 in Arabic, Persian or Devanagari digits still counts', () => {
+  const Real = RegExp;
+  let parse!: typeof parseLimit;
+  global.RegExp = function (p: string, f?: string) { if (f?.includes('u')) throw new SyntaxError('no \p'); return new Real(p, f); } as unknown as RegExpConstructor;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    jest.isolateModules(() => { parse = require('../model').parseLimit; });
+  } finally { global.RegExp = Real; }
+  expect([parse('١٩'), parse('۹'), parse('१९'), parse('9')]).toEqual([19, 9, 19, 9]);
+});
+
+test('a limit typed with two spaces before the word still counts', () => {
+  expect(parseLimit('10  days')).toBe(10);
+});

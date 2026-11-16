@@ -250,3 +250,46 @@ describe('restoring a backup', () => {
     expect(() => read(o => { row(o, 'entries').startAt = endOfToday - H; row(o, 'entries').endAt = endOfToday - 1; })).not.toThrow();
   });
 });
+
+// ---------------- mutation run 2026-11-16: survivors a user could be hurt by ----------------
+describe('restoring a backup (mutation run 2026-11-16)', () => {
+  test.each<[string, (o: File) => void]>([
+    ['the one tag in the file has no id', o => { delete row(o, 'tags').id; }],
+    ['an entry of an unknown kind that carries a real date', o => { row(o, 'entries', 1).kind = 'note'; row(o, 'entries', 1).severity = 1; }],
+    ['a dose dated in the year 10^30 (damage, not a clock to check)', o => { row(o, 'doses').takenAt = 1e30; }],
+  ])('a damaged file is refused: %s', (_, edit) => damaged(edit));
+
+  test('a file with no settings at all restores, with the usual settings', () => {
+    const { data } = read(o => { delete (o as Record<string, unknown>).settings; });
+    expect(data.settings).toEqual({ ...M.DEFAULT_SETTINGS, onboarded: true });
+  });
+
+  test('limits of 1 and of 31 days, the ends of what the limit field takes, restore', () => {
+    expect(read(o => { row(o, 'medicines').limitDays = 1; }).data.medicines[0].limitDays).toBe(1);
+    expect(read(o => { row(o, 'medicines').limitDays = 31; }).data.medicines[0].limitDays).toBe(31);
+  });
+});
+
+describe('doctor report (mutation run 2026-11-16)', () => {
+  test('a headache dated after "now" (the phone clock since put back) is not in the report', () => {
+    const d = diary({ entries: [attack('in', at(5, 14, 9), at(5, 14, 10), 2), attack('later', at(5, 15, 20), at(5, 15, 21), 2)] });
+    expect(reportData(d, 3, NOW).attacks.map(a => a.id)).toEqual(['in']);
+  });
+
+  test('at most the six most noted symptoms are listed, so page one stays one page', () => {
+    const seven: Tag[] = Array.from({ length: 7 }, (_, i) => ({ id: `q${i}`, type: 'symptom', label: `Symptom ${i}`, hidden: false, sort: i }));
+    const d = diary({ entries: [attack('a', at(5, 14, 9), at(5, 14, 10), 2, seven.map(t => t.id))], tags: seven });
+    expect(reportData(d, 3, NOW).symptoms).toHaveLength(6);
+  });
+
+  test('one rated day says "1 rated day", its symptoms are listed with commas, and no triggers says "none"', () => {
+    const d = diary({ entries: [rating('r', '2026-06-01', 2, ['sN', 'sA'])], tags });
+    expect(reportHtml(d, reportData(d, 3, NOW), '')).toContain(
+      '<p><b>On daily ratings</b> (1 rated day): symptoms <bdi>Nausea</bdi> 1 of 1, <bdi>Aura</bdi> 1 of 1; possible triggers none.</p>');
+  });
+
+  test('a medicine taken with no limit of its own shows a dash in the limit column', () => {
+    const d = diary({ medicines, doses: [dose('x', 'm2', at(5, 14, 9), null, 'good')] });
+    expect(reportHtml(d, reportData(d, 3, NOW), '')).toContain("<td>-</td><td>1 helped, 0 a bit, 0 didn't</td>");
+  });
+});

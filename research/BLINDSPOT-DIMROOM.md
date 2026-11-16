@@ -69,3 +69,17 @@ Proof script: 19 swaps, each fix taken out and the named test seen to fail, then
 New fault kinds (for the director): a timed notice that never ends when the clock is put back; pickers or calendar reaching dates the backup loader refuses; a browser date field taking typed dates outside its range; scan checks judging whole files or single lines; a literal invisible character in app code; the autosave hook committing a proof's swapped-out file mid-run (the working copy was restored; the next autosave corrects the commit).
 
 Also changed: the printed-report snapshot in `mutants.test.ts` and one expected line in `report.test.ts` now include the `<bdi>` marks and `dir="auto"` (intended); `package.json` keeps `scan-jsx.ts` out of the test run, as quarterbook does (jest ran it as an empty suite and failed). One more fault kind: a shared helper copied into `__tests__` without the matching jest ignore line.
+
+## Mutation run 2026-11-16
+
+Stryker (`stryker.strict.conf.json`, report `reports/mutation/strict.json`) over backup, model, plus.native, rate and report: 95.2%, 1225 killed, 23 timeouts, 63 survived. Every survivor now has a verdict:
+
+| Verdict | Count | Notes |
+|---|---|---|
+| Real gap | 23 | 20 new tests; 3 (Plus check on return to the app, a dose with no relief in the log, commas between log symptoms) were already killed by tests added since the run started |
+| Equivalent | 37 | same behaviour, or differs only where real data cannot reach (exact-millisecond range edges, a `day` on an attack, orphan doses, `undefined` ends, the purchase module half-present) |
+| Cosmetic | 3 | `newId` length, the unseen "no store" error text, the severity word "None" (attacks are never severity 0) |
+
+Real gaps covered: backup refused limits of 1 and 31 days and files with no settings, and accepted a row with no id, an entry of an unknown kind, and a 10^30 date read as "check your phone's clock"; parseLimit's fallback lost every non-Western 9, and two spaces lost the limit; Plus could relock after a purchase when checks answered out of order, Restore said "failed" when overtaken by a newer check, a restored subscriber lost Plus on a failed reconnect, and Try again after a failed Restore dropped the reason; the report counted headaches after "now", listed more than six symptoms, ran daily-rating lists together, said "1 rated days", and left the no-limit cell blank. No app code bug: each was a missing test on correct code.
+
+Proof: 20 swaps (`dr_prove.py` with `tools/parking.py`, in the helper's scratchpad), each mutant seen to fail its test file, original put back byte for byte. Tests: 387 pass (was 372); tsc and eslint clean.

@@ -196,3 +196,43 @@ test('the Plus screen is told about every change, and stops being told once it h
   await plus.checkAgain();
   expect(told.mock.calls.length).toBe(n);
 });
+
+// Mutation run 2026-11-16 (rule 41b): the order in which checks answer.
+test('a check asked before a purchase that answers last, after the purchase\'s own check, does not lock Plus again', async () => {
+  const { plus, kit, peek } = load({});
+  await plus.startPlus();
+  let answerOld!: (v: unknown) => void, answerNew!: (v: unknown) => void;
+  kit.getActiveSubscriptions
+    .mockImplementationOnce(() => new Promise(r => { answerOld = r; }))
+    .mockImplementationOnce(() => new Promise(r => { answerNew = r; }));
+  const old = plus.refreshPlus(); // asked before the purchase
+  const bought = kit.purchaseUpdatedListener.mock.calls[0][0]({ productId: YEAR, id: 't3' });
+  await tick(); // the purchase is finished with Apple and its own check is asking
+  answerNew(active);
+  await bought;
+  expect(peek().status).toBe('plus');
+  answerOld([]); // the older "not subscribed" lands last
+  await old;
+  expect(peek().status).toBe('plus');
+});
+
+test('Restore says "plus", not "failed", when a newer check overtook its own and found Plus', async () => {
+  const { plus, kit, appState } = load({});
+  await plus.startPlus();
+  let answerRestore!: (v: unknown) => void;
+  kit.getActiveSubscriptions.mockImplementationOnce(() => new Promise(r => { answerRestore = r; })).mockResolvedValueOnce(active);
+  const restoring = plus.restorePlus();
+  await tick(); // Apple has synced; Restore's own check is asking
+  await appState('active'); // coming back to the app asks again and finds Plus
+  answerRestore(active);
+  expect(await restoring).toBe('plus');
+});
+
+test('a subscriber whose Restore worked keeps Plus when a later reconnect fails (offline again)', async () => {
+  const { plus, kit, appState, peek } = load({ initConnection: jest.fn(async () => { throw new Error('offline'); }) });
+  await plus.startPlus(); // offline at launch: free, not connected
+  kit.getActiveSubscriptions.mockResolvedValue(active);
+  expect(await plus.restorePlus()).toBe('plus');
+  await appState('active'); // back to the app, the reconnect fails again
+  expect(peek()).toMatchObject({ status: 'plus', has: true });
+});

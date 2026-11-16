@@ -86,3 +86,12 @@ test('a store module that takes the purchase listener but fails on the next one 
   expect(live.size).toBe(0); // and left none behind
   expect(plus.usePlus()).toMatchObject({ status: 'free', has: false });
 });
+
+// Mutation run 2026-11-16: Restore clears the message; Try again must put the reason back, not leave a bare paywall.
+test('after a failed Restore, Try again still says why Plus cannot be bought', async () => {
+  const plus = loadWithLazyFailure(false);
+  await plus.startPlus();
+  expect(await plus.restorePlus()).toBe('failed');
+  await plus.checkAgain();
+  expect(plus.usePlus()).toMatchObject({ status: 'free', has: false, error: expect.stringMatching(/App Store/) });
+});
