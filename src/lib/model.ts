@@ -165,7 +165,9 @@ try {
   word = new RegExp('^[\\p{L}\\p{M}]+$', 'u');
 } catch {
   isDigit = ch => ZEROS.some(z => ch.codePointAt(0)! - z >= 0 && ch.codePointAt(0)! - z <= 9);
-  word = /^(?:[A-Za-z]|[^\x00-\x7f])+$/; // without Unicode classes: Latin letters and any non-ASCII letter
+  // Without Unicode classes: the letters and accents of Latin, Greek, Cyrillic, Hebrew, Arabic, the Indian and
+  // South-East Asian scripts, kana, Chinese and Korean. Symbols, emoji and full-width punctuation do not count.
+  word = /^[A-Za-z\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u024f\u0300-\u036f\u0370-\u03ff\u0400-\u04ff\u05b0-\u05ea\u0610-\u061a\u0620-\u065f\u066e-\u06d3\u06d5-\u06ff\u0900-\u0963\u0971-\u0de5\u0e01-\u0e4e\u0e81-\u0ecf\u1000-\u103f\u1780-\u17d3\u3041-\u309f\u30a1-\u30fa\u4e00-\u9fff\uac00-\ud7a3]+$/;
 }
 function digitValue(ch: string): number {
   let c = ch.codePointAt(0)!, n = 0;

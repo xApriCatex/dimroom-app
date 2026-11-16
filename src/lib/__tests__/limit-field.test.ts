@@ -43,6 +43,9 @@ test('on a phone whose JavaScript has no Unicode digit classes, every digit set 
   // Codex read 2: the fallback knows every script's digits, not only the common ones
   expect([parse('௧௦'), parse('೧೦'), parse('១០'), parse('᠑᠐')]).toEqual([10, 10, 10, 10]);
   expect([parse('10 days'), parse('10 /'), parse('10 days/x')]).toEqual([10, null, null]);
+  // Codex read 3: full-width symbols and emoji are not words either; other scripts' words still are
+  expect([parse('10 ％'), parse('10 ／'), parse('10 💊'), parse('10 days／garbage')]).toEqual([null, null, null, null]);
+  expect([parse('10 أيام'), parse('10 días'), parse('10 दिन'), parse('10 дней'), parse('10 日')]).toEqual([10, 10, 10, 10, 10]);
 });
 
 test('Tamil, Kannada, Khmer and Mongolian digits count too (Codex read 2)', () => {
