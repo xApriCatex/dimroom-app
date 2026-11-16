@@ -1,0 +1,24 @@
+// Column lists shared by both storage versions: each row field, its SQLite column, and how it is stored.
+export type TableName = 'entry' | 'medicine' | 'dose' | 'tag';
+type Col = [field: string, column: string, kind?: 'json' | 'bool'];
+
+export const TABLES: Record<TableName, Col[]> = {
+  entry: [['id', 'id'], ['kind', 'kind'], ['startAt', 'start_at'], ['endAt', 'end_at'], ['severity', 'severity'], ['day', 'day'],
+    ['notes', 'notes'], ['tags', 'tags', 'json'], ['createdAt', 'created_at'], ['updatedAt', 'updated_at']],
+  medicine: [['id', 'id'], ['name', 'name'], ['limitDays', 'limit_days'], ['hidden', 'hidden', 'bool'], ['sort', 'sort']],
+  dose: [['id', 'id'], ['entryId', 'entry_id'], ['medicineId', 'medicine_id'], ['takenAt', 'taken_at'], ['relief', 'relief']],
+  tag: [['id', 'id'], ['type', 'type'], ['label', 'label'], ['hidden', 'hidden', 'bool'], ['sort', 'sort']],
+};
+
+export function toRow(table: TableName, obj: Record<string, unknown>): unknown[] {
+  return TABLES[table].map(([f, , k]) => (k === 'json' ? JSON.stringify(obj[f] ?? []) : k === 'bool' ? (obj[f] ? 1 : 0) : obj[f] ?? null));
+}
+
+export function fromRow<T>(table: TableName, row: Record<string, unknown>): T {
+  const o: Record<string, unknown> = {};
+  for (const [f, c, k] of TABLES[table]) {
+    const v = row[c];
+    o[f] = k === 'json' ? JSON.parse((v as string) || '[]') : k === 'bool' ? !!v : v;
+  }
+  return o as T;
+}
