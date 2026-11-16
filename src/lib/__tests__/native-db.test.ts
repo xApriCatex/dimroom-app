@@ -92,6 +92,47 @@ test('rule 42i: deleting one attack also wipes its note from the file, not only 
   expect(fake().bytes('dimroom.db')).not.toContain('PRIVATE-NOTE-7731');
 });
 
+// Text deleted under 1.0 (which did not overwrite deleted rows) must not survive into 1.0.1's file either.
+const diaryWithOldText = () => {
+  const old = load('../../../test-support/build6/db.native');
+  old.replaceAll(diary());
+  const big = 'OLD-DELETED-NOTE-4410 '.repeat(400); // long enough to fill pages of its own, freed when deleted
+  old.put('entry', { ...diary().entries[0], id: 'e9', notes: big });
+  old.del('entry', 'e9');
+  old.put('entry', { ...diary().entries[0], notes: 'rewritten' }); // the old note overwritten under 1.0
+  expect(fake().bytes('dimroom.db')).toContain('OLD-DELETED-NOTE-4410'); // 1.0 really left it behind
+};
+
+test('rule 42i: text deleted under 1.0 is gone from the file once 1.0.1 opens it', () => {
+  diaryWithOldText();
+  expect(load().loadAll().entries.map(e => e.notes)).toEqual(['rewritten']);
+  expect(fake().bytes('dimroom.db')).not.toContain('OLD-DELETED-NOTE-4410');
+});
+
+test('rule 42i: Delete everything after upgrading from 1.0 leaves none of the old diary, including what 1.0 had deleted', () => {
+  diaryWithOldText();
+  const db = load();
+  db.replaceAll(empty());
+  const left = fake().bytes('dimroom.db');
+  for (const secret of ['OLD-DELETED-NOTE-4410', 'PRIVATE-NOTE-7731', 'SUMATRIPTAN-PRIVATE-NAME', 'PRIVATE-TRIGGER-LABEL', 'PRIVATE-REPORT-NOTE']) {
+    expect(left).not.toContain(secret);
+  }
+});
+
+test('rule 42i: if the clean-up at launch could not run (file busy), Delete everything still removes what 1.0 had deleted', () => {
+  diaryWithOldText();
+  const other = fake().raw('dimroom.db') as unknown as { exec(sql: string): void; prepare(sql: string): { get(): unknown }; close(): void };
+  other.exec('BEGIN');
+  other.prepare('SELECT * FROM entry').get(); // another reader holds the file open through the launch
+  const db = load();
+  db.loadAll();
+  expect(fake().bytes('dimroom.db')).toContain('OLD-DELETED-NOTE-4410'); // the launch clean-up really was blocked
+  other.exec('COMMIT');
+  other.close();
+  db.replaceAll(empty());
+  expect(fake().bytes('dimroom.db')).not.toContain('OLD-DELETED-NOTE-4410');
+});
+
 // Rule 42i: Delete everything tapped while the diary is locked by another reader, with the real store over the real
 // storage file. The lock is held open across the tap: nothing may be half-deleted, nothing lost, and once the lock
 // goes, Delete everything works and the old diary never comes back.

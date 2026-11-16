@@ -35,8 +35,18 @@ function open(): SQLite.SQLiteDatabase {
       d.execSync(`PRAGMA user_version = ${i + 1}`);
     });
   }
+  // Build 6 (1.0) did not overwrite deleted rows, so text deleted there can still sit in free space in the file. Rebuilding
+  // the file once whenever free space is left scrubs it; after that, deletes overwrite in place (rule 42i).
+  scrub(d);
   opened = d;
   return d;
+}
+
+function scrub(d: SQLite.SQLiteDatabase) {
+  try {
+    const free = d.getFirstSync<{ freelist_count: number }>('PRAGMA freelist_count')?.freelist_count ?? 0;
+    if (free > 0) d.execSync('VACUUM');
+  } catch { /* the diary still works; the next launch tries again */ }
 }
 
 // Damaged values read back as their defaults on the last load (rule 41g); the store tells the user how many.
@@ -82,7 +92,9 @@ export function replaceAll(d: Data) {
     d.tags.forEach(x => put('tag', x));
     Object.entries(d.settings).forEach(([k, val]) => putSetting(k, val));
   });
-  // Copies the change into the main file and empties the write-ahead log if SQLite keeps one, so no old page survives
-  // there either. Best effort: the data is already replaced, and a busy log is emptied on the next checkpoint.
-  try { db.execSync('PRAGMA wal_checkpoint(TRUNCATE)'); } catch { /* the replace itself has succeeded */ }
+  // Rebuild the file so no freed page from before this version survives (rule 42i); if that fails, the next launch
+  // rebuilds it. The app never turns on SQLite's write-ahead log (the journal is the default, deleted on each commit),
+  // so the checkpoint is only a guard should that ever change.
+  scrub(db);
+  try { db.execSync('PRAGMA wal_checkpoint(TRUNCATE)'); } catch { /* no write-ahead log in use */ }
 }
