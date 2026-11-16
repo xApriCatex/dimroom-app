@@ -6,7 +6,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const state = { dir: fs.mkdtempSync(path.join(os.tmpdir(), 'dimroom-sqlite-')), open: [] };
+// Kept on the global object so a test that loads the app twice (old build, then new) still shares one phone.
+const state = (globalThis.__dimroomFakeSqlite ??= { dir: fs.mkdtempSync(path.join(os.tmpdir(), 'dimroom-sqlite-')), open: [] });
 
 const flat = params => (params.length === 1 && Array.isArray(params[0]) ? params[0] : params);
 

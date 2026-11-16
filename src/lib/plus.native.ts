@@ -1,5 +1,5 @@
 // Dimroom Plus on the phone: Apple's own purchase sheet (StoreKit 2), checked on the phone. No account, nothing sent to us.
-// In Expo Go the purchase module is missing, so everything stays unlocked there.
+// In Expo Go the purchase module is missing, so everything stays unlocked there; only there (see noStore below).
 import type * as IAP from 'expo-iap';
 import { AppState, Linking } from 'react-native';
 import { useSyncExternalStore } from 'react';
@@ -14,7 +14,11 @@ try {
   iap = require('expo-iap');
 } catch {}
 
-let state: PlusState = { status: iap ? 'checking' : 'open', offers: [], busy: false, error: null, checkError: null };
+// Without the store module only a development build unlocks everything. A release build that cannot load it stays free
+// and says so: it never quietly gives Plus away, and never tells the user it is on (B1 / rule 42a).
+const STORE_MISSING = "The App Store can't be reached from this copy of Dimroom. Update or reinstall it from the App Store to get Plus.";
+const noStore: Partial<PlusState> = __DEV__ ? { status: 'open' } : { status: 'free', error: STORE_MISSING };
+let state: PlusState = { status: 'checking', offers: [], busy: false, error: null, checkError: null, ...(iap ? {} : noStore) };
 const listeners = new Set<() => void>();
 
 function set(next: Partial<PlusState>) {
@@ -121,7 +125,7 @@ export async function buyPlus(sku: string) {
 /** Restore purchases: asks Apple to sync, then checks again. A failed sync or check is reported as failed, never as
  *  "nothing to restore" (APP-CHECKLIST rule 9); a working check that finds Plus wins either way. */
 export async function restorePlus(): Promise<'plus' | 'none' | 'failed'> {
-  if (!iap) return 'plus';
+  if (!iap) return __DEV__ ? 'plus' : 'failed';
   set({ busy: true, error: null });
   let synced = true;
   try { await iap.restorePurchases(); } catch { synced = false; }

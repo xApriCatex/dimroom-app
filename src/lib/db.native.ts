@@ -25,6 +25,9 @@ let opened: SQLite.SQLiteDatabase | null = null;
 function open(): SQLite.SQLiteDatabase {
   if (opened) return opened;
   const d = SQLite.openDatabaseSync('dimroom.db');
+  // Deleted rows are overwritten in the file, not just marked free, so a deleted note or Delete everything leaves no
+  // readable diary text behind in the storage file (rule 42i).
+  d.execSync('PRAGMA secure_delete = ON');
   const v = d.getFirstSync<{ user_version: number }>('PRAGMA user_version')?.user_version ?? 0;
   for (let i = v; i < MIGRATIONS.length; i++) {
     d.withTransactionSync(() => {
@@ -79,4 +82,7 @@ export function replaceAll(d: Data) {
     d.tags.forEach(x => put('tag', x));
     Object.entries(d.settings).forEach(([k, val]) => putSetting(k, val));
   });
+  // Copies the change into the main file and empties the write-ahead log if SQLite keeps one, so no old page survives
+  // there either. Best effort: the data is already replaced, and a busy log is emptied on the next checkpoint.
+  try { db.execSync('PRAGMA wal_checkpoint(TRUNCATE)'); } catch { /* the replace itself has succeeded */ }
 }
