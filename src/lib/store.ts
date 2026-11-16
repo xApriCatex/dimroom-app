@@ -200,7 +200,7 @@ export function updateEntry(id: string, changes: Partial<Omit<Entry, 'id' | 'cre
   const e = data.entries.find(x => x.id === id);
   if (!e) return;
   const next = { ...e, ...changes, updatedAt: Date.now() };
-   // 42s: a time the backup loader would refuse is never saved
+  next.startAt = notBeforeEarliest(next.startAt); // 42s: a time the backup loader would refuse is never saved
   if (next.endAt !== null) next.endAt = notBeforeEarliest(next.endAt);
   // A start moved past the end (typed, not picked) pulls the end along, so a length is never negative.
   if (next.kind === 'attack' && next.endAt !== null && next.endAt < next.startAt) next.endAt = next.startAt;
