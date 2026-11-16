@@ -191,7 +191,7 @@ function putEntry(e: Entry) {
 // ---- entries ----
 export function startAttack(severity: number, at = Date.now(), endAt: number | null = null): Entry {
   const now = Date.now();
-  const e: Entry = { id: newId(), kind: 'attack', startAt: at, endAt, severity, day: null, notes: '', tags: [], createdAt: now, updatedAt: now };
+  const e: Entry = { id: newId(), kind: 'attack', startAt: notBeforeEarliest(at), endAt: endAt === null ? null : notBeforeEarliest(endAt), severity, day: null, notes: '', tags: [], createdAt: now, updatedAt: now };
   putEntry(e);
   return e;
 }
