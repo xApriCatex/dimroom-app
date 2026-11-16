@@ -7,18 +7,42 @@ import * as Sharing from 'expo-sharing';
 // Delete everything can be tapped while a report is still being made (rule 42i). Each wipe bumps this count; a file
 // finished after a wipe is deleted, not shared, so a report of the deleted diary never opens or stays behind.
 let wipes = 0;
-// Files that could not be deleted (the system still had them open) and a cache that could not be listed: tried again
-// on the next share, export or wipe, so a deleted diary's report does not stay behind for good.
-const stuck = new Set<string>();
+// Files and folders that could not be deleted (the system still had them open) and a cache that could not be listed:
+// tried again on the next share, export or wipe, and at the next launch (a note on disk says a clean-up is owed), so a
+// deleted diary's report does not stay behind for good.
+type Removable = { uri: string; exists: boolean; delete(): void };
+const stuck = new Map<string, Removable>();
 let clearPending = false;
+const owed = () => new File(Paths.document, 'cleanup-owed');
 
-function remove(f: { uri: string; exists: boolean; delete(): void }) {
-  try { if (f.exists) f.delete(); stuck.delete(f.uri); } catch { stuck.add(f.uri); }
+function remove(f: Removable) {
+  try { if (f.exists) f.delete(); stuck.delete(f.uri); } catch { stuck.set(f.uri, f); }
+}
+
+function noteOwed() {
+  try {
+    const n = owed();
+    if (clearPending || stuck.size) { if (!n.exists) n.create(); } else if (n.exists) n.delete();
+  } catch { /* the note is a backup for the in-memory list; this run still retries */ }
 }
 
 function retry() {
-  if (clearPending) clearFiles(false);
-  for (const uri of [...stuck]) remove(new File(uri));
+  let fromLastRun = false;
+  try { fromLastRun = owed().exists; } catch {}
+  if (clearPending || fromLastRun) clearFiles(false);
+  else { for (const f of [...stuck.values()]) remove(f); noteOwed(); }
+}
+
+/** At launch: finishes a clean-up a wipe in an earlier run could not complete. */
+export function finishCleanup() {
+  retry();
+}
+
+// A new file is about to take this place: whatever was owed a deletion there has gone, and the new file must not be.
+function replace(dest: File) {
+  if (dest.exists) dest.delete();
+  stuck.delete(dest.uri);
+  noteOwed();
 }
 
 export async function sharePdf(html: string, name: string) {
@@ -27,9 +51,9 @@ export async function sharePdf(html: string, name: string) {
   const { uri } = await Print.printToFileAsync({ html, width: 595, height: 842 });
   const made = new File(uri);
   // Checked before anything else is touched: a report from before a wipe must not delete or replace a newer one.
-  if (mine !== wipes) { remove(made); return; }
+  if (mine !== wipes) { remove(made); noteOwed(); return; }
   const dest = new File(Paths.cache, name);
-  if (dest.exists) dest.delete();
+  replace(dest);
   made.move(dest);
   await Sharing.shareAsync(dest.uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: 'Share report' });
 }
@@ -37,7 +61,7 @@ export async function sharePdf(html: string, name: string) {
 export async function shareText(text: string, name: string, mimeType: string) {
   retry();
   const f = new File(Paths.cache, name);
-  if (f.exists) f.delete();
+  replace(f);
   f.create();
   f.write(text);
   await Sharing.shareAsync(f.uri, { mimeType, dialogTitle: 'Save or send' });
@@ -46,11 +70,11 @@ export async function shareText(text: string, name: string, mimeType: string) {
 /** Removes the copies of reports, exports, backups and picked files left in the app's cache, so Delete everything leaves nothing. */
 export function clearFiles(wipe = true) {
   if (wipe) wipes++;
-  let files: { uri: string; exists: boolean; delete(): void }[] = [];
-  try { files = Paths.cache.list(); } catch { clearPending = true; return; }
-  clearPending = false;
+  let files: Removable[] = [];
+  try { files = Paths.cache.list(); clearPending = false; } catch { clearPending = true; }
   for (const f of files) remove(f);
-  for (const uri of [...stuck]) remove(new File(uri));
+  for (const f of [...stuck.values()]) remove(f);
+  noteOwed();
 }
 
 /** Lets the user pick a backup file; returns its text, or null if they cancelled. */

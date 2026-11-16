@@ -1,13 +1,13 @@
 // The rating prompt is asked only at a calm moment: no headache running, the last one over 6+ hours ago, at 3 and
 // 10 headaches, each once; nothing is asked if the "asked" mark could not be saved.
+import { DEFAULT_SETTINGS, type Data, type Entry } from '../model';
+import { askIfCalm, rateDue } from '../rate';
+
 const mockAsked: number[] = [];
 jest.mock('expo-store-review', () => ({
   isAvailableAsync: async () => true,
   requestReview: async () => { mockAsked.push(1); },
 }));
-
-import { DEFAULT_SETTINGS, type Data, type Entry } from '../model';
-import { askIfCalm, rateDue } from '../rate';
 
 const H = 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 10, 7, 12);

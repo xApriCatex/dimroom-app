@@ -64,3 +64,25 @@ test('a development build whose store module fails on first use still unlocks fo
   await plus.startPlus();
   expect(plus.usePlus()).toMatchObject({ status: 'open', has: true });
 });
+
+test('a store module that takes the purchase listener but fails on the next one does not pile up listeners on each retry', async () => {
+  g.__DEV__ = false;
+  const live = new Set<number>();
+  let n = 0;
+  let plus!: Plus;
+  jest.isolateModules(() => {
+    jest.doMock('expo-iap', () => ({
+      ErrorCode: { UserCancelled: 'user-cancelled' },
+      purchaseUpdatedListener: () => { const id = n++; live.add(id); return { remove: () => live.delete(id) }; },
+      purchaseErrorListener: () => { throw new Error("Cannot find native module 'ExpoIap'"); },
+    }));
+    jest.doMock('react', () => ({ ...jest.requireActual('react'), useSyncExternalStore: (_: unknown, get: () => unknown) => get() }));
+    plus = require('../plus.native');
+  });
+  await plus.startPlus();
+  await plus.checkAgain();
+  await plus.checkAgain();
+  expect(n).toBe(3); // really tried three times
+  expect(live.size).toBe(0); // and left none behind
+  expect(plus.usePlus()).toMatchObject({ status: 'free', has: false });
+});

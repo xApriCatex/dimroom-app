@@ -66,8 +66,9 @@ export async function startPlus() {
   if (!listening) {
     // The purchase module loads its native half only when first used, so a copy of the app built without it fails here,
     // not at the require above. Treat that like a missing module: never stuck on "checking" (B1, Codex read 1).
+    let bought: { remove(): void } | undefined;
     try {
-      kit.purchaseUpdatedListener(async p => {
+      bought = kit.purchaseUpdatedListener(async p => {
         if (!SKUS.includes(p.productId)) return;
         asked++; // a purchase just landed: any check asked before it is out of date (rule 41b)
         try { await kit.finishTransaction({ purchase: p, isConsumable: false }); } catch {}
@@ -76,6 +77,8 @@ export async function startPlus() {
       });
       kit.purchaseErrorListener(e => set({ busy: false, error: e.code === kit.ErrorCode.UserCancelled ? null : e.message }));
     } catch {
+      // Half registered (the first listener took, the second failed): take the first back, or each retry adds another.
+      try { bought?.remove(); } catch {}
       started = false;
       set(state.status === 'checking' ? noStore : __DEV__ ? {} : { error: STORE_MISSING });
       return;

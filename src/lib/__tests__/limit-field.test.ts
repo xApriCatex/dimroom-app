@@ -31,7 +31,7 @@ test.each([['1.5'], ['-10'], ['1e1'], ['+5'], ['1,5'], ['5-6'], ['10 days 3']])(
   expect(parseLimit(typed)).toBeNull();
 });
 
-test('on a phone whose JavaScript has no Unicode digit classes, the common digit sets still work', () => {
+test('on a phone whose JavaScript has no Unicode digit classes, every digit set still works', () => {
   const Real = RegExp;
   let parse!: typeof parseLimit;
   global.RegExp = function (p: string, f?: string) { if (f?.includes('u')) throw new SyntaxError('no \p'); return new Real(p, f); } as unknown as RegExpConstructor;
@@ -40,4 +40,16 @@ test('on a phone whose JavaScript has no Unicode digit classes, the common digit
     jest.isolateModules(() => { parse = require('../model').parseLimit; });
   } finally { global.RegExp = Real; }
   expect([parse('١٠'), parse('๑๒'), parse('10'), parse('1.5')]).toEqual([10, 12, 10, null]);
+  // Codex read 2: the fallback knows every script's digits, not only the common ones
+  expect([parse('௧௦'), parse('೧೦'), parse('១០'), parse('᠑᠐')]).toEqual([10, 10, 10, 10]);
+  expect([parse('10 days'), parse('10 /'), parse('10 days/x')]).toEqual([10, null, null]);
+});
+
+test('Tamil, Kannada, Khmer and Mongolian digits count too (Codex read 2)', () => {
+  expect([parseLimit('௧௦'), parseLimit('೧೦'), parseLimit('១០'), parseLimit('᠑᠐')]).toEqual([10, 10, 10, 10]);
+});
+
+test('a number followed by a word in any script counts; followed by symbols or slashes it does not (Codex read 2)', () => {
+  expect([parseLimit('10 أيام'), parseLimit('10 días'), parseLimit('10 दिन')]).toEqual([10, 10, 10]);
+  expect([parseLimit('10 /'), parseLimit('10 %'), parseLimit('10 days/garbage'), parseLimit('10 #')]).toEqual([null, null, null, null]);
 });

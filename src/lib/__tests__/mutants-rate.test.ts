@@ -1,12 +1,12 @@
 // B3 (mutation testing): the rating prompt at its edges.
+import { DEFAULT_SETTINGS, type Data, type Entry } from '../model';
+import { askIfCalm, rateDue } from '../rate';
+
 const mockStore = { available: true, asked: 0 };
 jest.mock('expo-store-review', () => ({
   isAvailableAsync: async () => mockStore.available,
   requestReview: async () => { mockStore.asked++; },
 }));
-
-import { DEFAULT_SETTINGS, type Data, type Entry } from '../model';
-import { askIfCalm, rateDue } from '../rate';
 
 const H = 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 10, 7, 12);

@@ -146,14 +146,26 @@ export function pastAttackTimes(key: string, now: number): [number, number] {
 
 // iOS's number pad types the digits of the phone's region, so "10" can arrive as Arabic-Indic, Thai or other digits (B7).
 // Every Unicode decimal digit counts: each script's digits are a run of ten in a row, so a digit's value is its place in
-// its run. Should the phone's JavaScript lack Unicode classes, the common sets below still work.
-const ZEROS = [0x30, 0x660, 0x6f0, 0x966, 0x9e6, 0xa66, 0xae6, 0xe50, 0xed0, 0x1040, 0xff10];
+// its run. Should the phone's JavaScript lack Unicode classes, this table of every set's 0 (Unicode 16; longer runs
+// listed every ten) does the same job.
+const ZEROS = [
+  0x30, 0x660, 0x6f0, 0x7c0, 0x966, 0x9e6, 0xa66, 0xae6, 0xb66, 0xbe6, 0xc66, 0xce6, 0xd66, 0xde6, 0xe50, 0xed0, 0xf20,
+  0x1040, 0x1090, 0x17e0, 0x1810, 0x1946, 0x19d0, 0x1a80, 0x1a90, 0x1b50, 0x1bb0, 0x1c40, 0x1c50, 0xa620, 0xa8d0, 0xa900,
+  0xa9d0, 0xa9f0, 0xaa50, 0xabf0, 0xff10, 0x104a0, 0x10d30, 0x10d40, 0x11066, 0x110f0, 0x11136, 0x111d0, 0x112f0, 0x11450,
+  0x114d0, 0x11650, 0x116c0, 0x116d0, 0x116da, 0x11730, 0x118e0, 0x11950, 0x11bf0, 0x11c50, 0x11d50, 0x11da0, 0x11de0,
+  0x11f50, 0x16130, 0x16a60, 0x16ac0, 0x16b50, 0x16d70, 0x1ccf0, 0x1d7ce, 0x1d7d8, 0x1d7e2, 0x1d7ec, 0x1d7f6, 0x1e140,
+  0x1e2f0, 0x1e4f0, 0x1e5f1, 0x1e950, 0x1fbf0,
+];
 let isDigit: (ch: string) => boolean;
+// The word after the number ("10 days"): letters and their accents only, in any script.
+let word: RegExp;
 try {
   const nd = new RegExp('^\\p{Nd}$', 'u');
   isDigit = ch => nd.test(ch);
+  word = new RegExp('^[\\p{L}\\p{M}]+$', 'u');
 } catch {
   isDigit = ch => ZEROS.some(z => ch.codePointAt(0)! - z >= 0 && ch.codePointAt(0)! - z <= 9);
+  word = /^(?:[A-Za-z]|[^\x00-\x7f])+$/; // without Unicode classes: Latin letters and any non-ASCII letter
 }
 function digitValue(ch: string): number {
   let c = ch.codePointAt(0)!, n = 0;
@@ -166,8 +178,8 @@ function digitValue(ch: string): number {
 export function parseLimit(typed: string): number | null {
   let plain = '';
   for (const ch of typed) plain += isDigit(ch) ? String(digitValue(ch)) : ch;
-  const m = /^\s*(\d+)(\s+[^\d\s.,+\-]+)?\s*$/.exec(plain);
-  const v = m ? parseInt(m[1], 10) : NaN;
+  const m = /^\s*(\d+)(?:\s+(\S+))?\s*$/.exec(plain);
+  const v = m && (m[2] === undefined || word.test(m[2])) ? parseInt(m[1], 10) : NaN;
   return v > 0 && v <= 31 ? v : null;
 }
 

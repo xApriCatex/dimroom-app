@@ -175,7 +175,6 @@ type File = ReturnType<typeof goodFile> & Record<string, unknown>;
 const edited = (edit: (o: File) => void) => { const o = goodFile() as File; edit(o); return JSON.stringify(o); };
 const read = (edit: (o: File) => void = () => {}) => readBackup(edited(edit), NOW);
 const damaged = (edit: (o: File) => void) => expect(() => read(edit)).toThrow('That backup file is damaged, so nothing was changed.');
-/* eslint-disable @typescript-eslint/no-explicit-any */
 const row = (o: File, k: 'entries' | 'medicines' | 'doses' | 'tags', i = 0) => (o[k] as any[])[i];
 
 describe('restoring a backup', () => {

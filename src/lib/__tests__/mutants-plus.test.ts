@@ -3,7 +3,7 @@
 import { CHECK_FAILED } from '../plus-common';
 
 type Plus = typeof import('../plus.native');
-/* eslint-disable @typescript-eslint/no-explicit-any */
+/* eslint-disable @typescript-eslint/no-require-imports -- the purchase code is loaded fresh, after its fakes */
 type Kit = Record<string, jest.Mock> & { ErrorCode: { UserCancelled: string } };
 
 const YEAR = 'app.dimroom.plus.yearly', MONTH = 'app.dimroom.plus.monthly';
