@@ -191,7 +191,7 @@ function putEntry(e: Entry) {
 // ---- entries ----
 export function startAttack(severity: number, at = Date.now(), endAt: number | null = null): Entry {
   const now = Date.now();
-  const e: Entry = { id: newId(), kind: 'attack', startAt: at, endAt, severity, day: null, notes: '', tags: [], createdAt: now, updatedAt: now };
+  const e: Entry = { id: newId(), kind: 'attack', startAt: notBeforeEarliest(at), endAt: endAt === null ? null : notBeforeEarliest(endAt), severity, day: null, notes: '', tags: [], createdAt: now, updatedAt: now };
   putEntry(e);
   return e;
 }
@@ -200,7 +200,7 @@ export function updateEntry(id: string, changes: Partial<Omit<Entry, 'id' | 'cre
   const e = data.entries.find(x => x.id === id);
   if (!e) return;
   const next = { ...e, ...changes, updatedAt: Date.now() };
-  next.startAt = notBeforeEarliest(next.startAt); // 42s: a time the backup loader would refuse is never saved
+   // 42s: a time the backup loader would refuse is never saved
   if (next.endAt !== null) next.endAt = notBeforeEarliest(next.endAt);
   // A start moved past the end (typed, not picked) pulls the end along, so a length is never negative.
   if (next.kind === 'attack' && next.endAt !== null && next.endAt < next.startAt) next.endAt = next.startAt;
