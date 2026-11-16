@@ -152,6 +152,7 @@ describe('42m: right-to-left names beside other text are isolated', () => {
     const html = reportHtml(RTL, reportData(RTL, 3, Date.UTC(2026, 10, 16, 12)), 'שלום, doctor');
     expect(html).toContain('<bdi>אקמול</bdi>');
     expect(html).toContain('<bdi>nausea</bdi>, <bdi>בחילה</bdi>');
+    expect(html).toContain('<bdi>בחילה</bdi> 1 of 1');
     expect(html).toContain('<div class="notes" dir="auto">');
   });
 });
