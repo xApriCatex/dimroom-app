@@ -22,8 +22,10 @@ test('a run that asks for nothing is in UK time', () => {
   expect(runSetup({})).toBe('Europe/London');
 });
 
-test('this run really is in the zone the setup chose', () => {
-  const asked = process.env.TZ;
-  expect(asked).toBeTruthy();
-  expect(Intl.DateTimeFormat().resolvedOptions().timeZone).toBe(asked);
+test('this run really is in the zone the run asked for (UK time when it asked for none)', () => {
+  // Checked against what the run asked for, recorded before anything could change TZ, not against TZ as it is now:
+  // a later setup line that set both TZ and the clock back to London would otherwise pass unnoticed (Codex read 1).
+  const asked = process.env.DIMROOM_TZ_ASKED;
+  expect(asked).toBeDefined(); // the setup really ran
+  expect(Intl.DateTimeFormat().resolvedOptions().timeZone).toBe(asked || 'Europe/London');
 });

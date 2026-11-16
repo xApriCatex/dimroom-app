@@ -32,7 +32,7 @@ test('clock moved back three days while an attack runs: still running, still on 
   const started = new Date(2026, 10, 20, 9).getTime();
   jest.setSystemTime(started);
   const s = startStore();
-  for (let i = 0; i < 3; i++) { const e = s.startAttack(1, started - (i + 2) * 24 * HOUR); s.endAttack(e.id, started - (i + 2) * 24 * HOUR + HOUR); }
+  for (let i = 0; i < 3; i++) { const e = s.startAttack(1, started - (i + 5) * 24 * HOUR); s.endAttack(e.id, started - (i + 5) * 24 * HOUR + HOUR); }
   const live = s.startAttack(3);
 
   const back = started - 3 * 24 * HOUR; // the phone's clock is now three days earlier
@@ -41,7 +41,9 @@ test('clock moved back three days while an attack runs: still running, still on 
   expect(ongoing(d.entries)?.id).toBe(live.id);
   expect(duration(back - live.startAt)).toBe('under a minute'); // Today's "so far" never reads negative
   expect(daysTouched(d.entries.find(e => e.id === live.id)!, back)).toEqual([dateKey(started)]);
-  expect(rateDue(d, back)).toEqual([]); // three headaches logged, but one is running: no rating prompt
+  // Three finished headaches, all long over even on the moved clock: without the running one the prompt would be due...
+  expect(rateDue({ ...d, entries: d.entries.filter(e => e.id !== live.id) }, back)).toEqual([3]);
+  expect(rateDue(d, back)).toEqual([]); // ...but one is running: no rating prompt
 
   s.endAttack(live.id); // tapped "it stopped" on the moved clock
   const ended = s.getData().entries.find(e => e.id === live.id)!;

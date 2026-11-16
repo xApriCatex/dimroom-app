@@ -144,18 +144,30 @@ export function pastAttackTimes(key: string, now: number): [number, number] {
   return [start, Math.min(start + 2 * HOUR, now)];
 }
 
-// Where 0 sits in each digit set a phone's number pad may type: Western, Arabic-Indic, Persian, Devanagari, Bengali,
-// full-width. iOS shows the digits of the phone's region, so "10" can arrive as Arabic-Indic digits (B7).
-const ZEROS = [0x30, 0x660, 0x6f0, 0x966, 0x9e6, 0xff10];
-/** A typed monthly limit: 1-31 days, or null for no limit. Digits of any of the sets above count; nothing else does. */
+// iOS's number pad types the digits of the phone's region, so "10" can arrive as Arabic-Indic, Thai or other digits (B7).
+// Every Unicode decimal digit counts: each script's digits are a run of ten in a row, so a digit's value is its place in
+// its run. Should the phone's JavaScript lack Unicode classes, the common sets below still work.
+const ZEROS = [0x30, 0x660, 0x6f0, 0x966, 0x9e6, 0xa66, 0xae6, 0xe50, 0xed0, 0x1040, 0xff10];
+let isDigit: (ch: string) => boolean;
+try {
+  const nd = new RegExp('^\\p{Nd}$', 'u');
+  isDigit = ch => nd.test(ch);
+} catch {
+  isDigit = ch => ZEROS.some(z => ch.codePointAt(0)! - z >= 0 && ch.codePointAt(0)! - z <= 9);
+}
+function digitValue(ch: string): number {
+  let c = ch.codePointAt(0)!, n = 0;
+  while (n < 60 && isDigit(String.fromCodePoint(c - 1))) { c--; n++; }
+  return n % 10;
+}
+
+/** A typed monthly limit: 1-31 days, or null for no limit. A whole number in any script's digits, optionally followed
+ *  by a word ("10 days"); anything else ("1.5", "-10", "1e1", mixed-up text) is no limit rather than a guess. */
 export function parseLimit(typed: string): number | null {
-  let digits = '';
-  for (const ch of typed) {
-    const c = ch.codePointAt(0)!;
-    const zero = ZEROS.find(z => c >= z && c <= z + 9);
-    if (zero !== undefined) digits += String(c - zero);
-  }
-  const v = parseInt(digits, 10);
+  let plain = '';
+  for (const ch of typed) plain += isDigit(ch) ? String(digitValue(ch)) : ch;
+  const m = /^\s*(\d+)(\s+[^\d\s.,+\-]+)?\s*$/.exec(plain);
+  const v = m ? parseInt(m[1], 10) : NaN;
   return v > 0 && v <= 31 ? v : null;
 }
 

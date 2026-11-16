@@ -64,20 +64,28 @@ export async function startPlus() {
   started = true;
   const kit = iap;
   if (!listening) {
+    // The purchase module loads its native half only when first used, so a copy of the app built without it fails here,
+    // not at the require above. Treat that like a missing module: never stuck on "checking" (B1, Codex read 1).
+    try {
+      kit.purchaseUpdatedListener(async p => {
+        if (!SKUS.includes(p.productId)) return;
+        asked++; // a purchase just landed: any check asked before it is out of date (rule 41b)
+        try { await kit.finishTransaction({ purchase: p, isConsumable: false }); } catch {}
+        await refreshPlus();
+        set({ busy: false, error: null });
+      });
+      kit.purchaseErrorListener(e => set({ busy: false, error: e.code === kit.ErrorCode.UserCancelled ? null : e.message }));
+    } catch {
+      started = false;
+      set(state.status === 'checking' ? noStore : __DEV__ ? {} : { error: STORE_MISSING });
+      return;
+    }
     listening = true;
     // A subscription can end, renew or be refunded while the app sits open: check again whenever it comes back, and hourly.
     // If the App Store could not be reached at launch, connect again then, so a subscriber is not left locked out.
     const again = () => (started ? refreshPlus() : startPlus());
     AppState.addEventListener('change', s => { if (s === 'active') again(); });
     setInterval(again, 3_600_000);
-    kit.purchaseUpdatedListener(async p => {
-      if (!SKUS.includes(p.productId)) return;
-      asked++; // a purchase just landed: any check asked before it is out of date (rule 41b)
-      try { await kit.finishTransaction({ purchase: p, isConsumable: false }); } catch {}
-      await refreshPlus();
-      set({ busy: false, error: null });
-    });
-    kit.purchaseErrorListener(e => set({ busy: false, error: e.code === kit.ErrorCode.UserCancelled ? null : e.message }));
   }
   try {
     await kit.initConnection();

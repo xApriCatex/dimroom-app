@@ -91,8 +91,17 @@ test('ten years of a heavy diary: opening, the calendar, the report, the exports
   const now = end + 3 * DAY; // a few days after the last entry (its doses can fall after the last day's start)
   const times: Record<string, number> = {
     open: fastest(() => { expect(loadAll().entries.length).toBe(made.entries.length); }),
-    calendar: fastest(() => { daySeverities(made.entries, now); for (let m = 0; m < 12; m++) monthSummary(made.entries, 2026, m, now, made.doses); }),
-    report: fastest(() => { reportHtml(made, reportData(made, 6, now), made.settings.reportNotes); }),
+    // The diary's own last twelve months, so the calendar is timed on full months, not empty ones.
+    calendar: fastest(() => {
+      daySeverities(made.entries, now);
+      const last = new Date(end);
+      for (let m = 0; m < 12; m++) {
+        const d = new Date(last.getFullYear(), last.getMonth() - m, 1);
+        expect(monthSummary(made.entries, d.getFullYear(), d.getMonth(), now, made.doses).headacheDays).toBeGreaterThan(5);
+      }
+    }),
+    // The report's figures and its page text; turning that page into a PDF is the phone's print engine and is not timed here.
+    report: fastest(() => { expect(reportHtml(made, reportData(made, 6, now), made.settings.reportNotes).length).toBeGreaterThan(10_000); }),
     csv: fastest(() => { toCsv(made); }),
     backup: fastest(() => { fromBackup(toBackup(made), now); }),
   };

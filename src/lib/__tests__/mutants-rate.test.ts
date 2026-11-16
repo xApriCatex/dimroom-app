@@ -38,3 +38,13 @@ test('when the phone cannot show the prompt, it is not marked as asked, so it ca
   expect(save).not.toHaveBeenCalled();
   expect(mockStore.asked).toBe(0);
 });
+
+test('nothing is marked or asked until Today has had its moment to settle', async () => {
+  const save = jest.fn(() => true);
+  const p = askIfCalm(() => diary(NOW - 24 * H), save, () => NOW);
+  await jest.advanceTimersByTimeAsync(1400);
+  expect(save).not.toHaveBeenCalled();
+  expect(mockStore.asked).toBe(0);
+  await settle(p);
+  expect(mockStore.asked).toBe(1);
+});

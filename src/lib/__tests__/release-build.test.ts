@@ -31,3 +31,36 @@ test('a development build (Expo Go) with no store module still unlocks everythin
   expect(plus.usePlus()).toMatchObject({ status: 'open', has: true });
   expect(await plus.restorePlus()).toBe('plus');
 });
+
+// Codex read 1: expo-iap 6.2 loads its native half only when first used, so a copy built without it imports fine and
+// fails at the first call. Before the fix that left Plus on "checking" for ever and could never start again.
+function loadWithLazyFailure(dev: boolean): Plus {
+  g.__DEV__ = dev;
+  let plus!: Plus;
+  const fail = () => { throw new Error("Cannot find native module 'ExpoIap'"); };
+  jest.isolateModules(() => {
+    jest.doMock('expo-iap', () => ({
+      ErrorCode: { UserCancelled: 'user-cancelled' },
+      purchaseUpdatedListener: fail, purchaseErrorListener: fail, initConnection: fail, getActiveSubscriptions: fail,
+      fetchProducts: fail, restorePurchases: fail, requestPurchase: fail, finishTransaction: fail, showManageSubscriptionsIOS: fail,
+    }));
+    jest.doMock('react', () => ({ ...jest.requireActual('react'), useSyncExternalStore: (_: unknown, get: () => unknown) => get() }));
+    plus = require('../plus.native');
+  });
+  return plus;
+}
+
+test('a release build whose store module fails on first use shows the free plan and why, not "checking" for ever', async () => {
+  const plus = loadWithLazyFailure(false);
+  await plus.startPlus();
+  expect(plus.usePlus()).toMatchObject({ status: 'free', has: false, error: expect.stringMatching(/App Store/) });
+  await plus.checkAgain(); // Try again does not throw or unlock either
+  expect(plus.usePlus()).toMatchObject({ status: 'free', has: false });
+  expect(await plus.restorePlus()).toBe('failed');
+});
+
+test('a development build whose store module fails on first use still unlocks for testing', async () => {
+  const plus = loadWithLazyFailure(true);
+  await plus.startPlus();
+  expect(plus.usePlus()).toMatchObject({ status: 'open', has: true });
+});

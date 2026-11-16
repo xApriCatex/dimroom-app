@@ -54,11 +54,13 @@ describe('time zones and clock changes', () => {
     expect(dateKey(entryDayMs(r))).toBe('2026-03-10');
     expect(daysTouched(r, 0)).toEqual(['2026-03-10']);
   });
-  ukTest('the October clock change: 01:30 happens twice, the attack still counts one day and its real length', () => {
-    const start = Date.UTC(2026, 9, 25, 0, 30); // 01:30 BST
-    const end = Date.UTC(2026, 9, 25, 1, 30); // 01:30 GMT, one hour later
-    expect(daysTouched(attack(start, end, 2), 0)).toEqual(['2026-10-25']);
+  const start = Date.UTC(2026, 9, 25, 0, 30); // 01:30 BST
+  const end = Date.UTC(2026, 9, 25, 1, 30); // 01:30 GMT, one hour later
+  test('the October clock change: 01:30 to 01:30 again is one real hour, in every zone', () => {
     expect(duration(end - start)).toBe('1 h');
+  });
+  ukTest('the October clock change in the UK: the attack still counts one day', () => {
+    expect(daysTouched(attack(start, end, 2), 0)).toEqual(['2026-10-25']);
   });
   ukTest('the March clock change: 00:30 to 03:30 is two real hours', () => {
     expect(duration(at(2026, 3, 29, 3, 30) - at(2026, 3, 29, 0, 30))).toBe('2 h');

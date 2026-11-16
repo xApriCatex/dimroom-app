@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-require-imports -- Node's own SQLite stands in for the phone's */
+// Node's own SQLite stands in for the phone's (plain JavaScript, loaded by jest).
 // A real SQLite file on disk behind the same calls expo-sqlite gives the app (rule 42b): the tests run the app's own
 // db.native.ts against real SQL, so a migration, a write or a wipe that is wrong on the phone is wrong here too.
 const { DatabaseSync } = require('node:sqlite');
