@@ -8,7 +8,8 @@
         "/node_modules/",
         "calendar-pin\\.test",
         "scale(-real)?\\.test"
-      ]
+      ],
+      "testTimeout": 30000
     }
   },
   "mutate": [
@@ -18,7 +19,7 @@
     "src/lib/plus.native.ts",
     "src/lib/rate.ts"
   ],
-  "coverageAnalysis": "perTest",
+  "coverageAnalysis": "off",
   "reporters": [
     "json",
     "progress-append-only"
