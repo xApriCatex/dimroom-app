@@ -144,6 +144,21 @@ export function pastAttackTimes(key: string, now: number): [number, number] {
   return [start, Math.min(start + 2 * HOUR, now)];
 }
 
+// Where 0 sits in each digit set a phone's number pad may type: Western, Arabic-Indic, Persian, Devanagari, Bengali,
+// full-width. iOS shows the digits of the phone's region, so "10" can arrive as Arabic-Indic digits (B7).
+const ZEROS = [0x30, 0x660, 0x6f0, 0x966, 0x9e6, 0xff10];
+/** A typed monthly limit: 1-31 days, or null for no limit. Digits of any of the sets above count; nothing else does. */
+export function parseLimit(typed: string): number | null {
+  let digits = '';
+  for (const ch of typed) {
+    const c = ch.codePointAt(0)!;
+    const zero = ZEROS.find(z => c >= z && c <= z + 9);
+    if (zero !== undefined) digits += String(c - zero);
+  }
+  const v = parseInt(digits, 10);
+  return v > 0 && v <= 31 ? v : null;
+}
+
 export function newId(): string {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 }

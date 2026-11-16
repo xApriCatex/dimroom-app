@@ -44,3 +44,7 @@ example
 phone-qr.png
 
 .secrets/
+
+# mutation testing (Stryker)
+.stryker-tmp/
+reports/

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { Button, Card, Field, Muted, NameField, Screen, SwitchRow, useBigText } from '@/components/ui';
+import { parseLimit } from '@/lib/model';
 import { usePlus } from '@/lib/plus';
 import { saveMedicine, useData } from '@/lib/store';
 
@@ -27,7 +28,7 @@ export default function Medicines() {
           <View style={[st.limit, big && st.stacked]}>
             <Muted style={big ? undefined : { flex: 1 }}>Days a month your doctor said (optional)</Muted>
             <Field style={{ width: 80, textAlign: 'center' }} keyboardType="number-pad" value={m.limitDays ? String(m.limitDays) : ''} placeholder="-"
-              onChangeText={t => { const v = parseInt(t.replace(/\D/g, ''), 10); saveMedicine({ ...m, limitDays: v > 0 && v <= 31 ? v : null }); }}
+              onChangeText={t => saveMedicine({ ...m, limitDays: parseLimit(t) })}
               accessibilityLabel={`Monthly limit in days for ${m.name}`} />
           </View>
           <SwitchRow label="Show when adding medicine" value={!m.hidden} onChange={v => saveMedicine({ ...m, hidden: !v })}

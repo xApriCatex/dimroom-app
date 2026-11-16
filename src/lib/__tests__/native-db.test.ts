@@ -91,3 +91,73 @@ test('rule 42i: deleting one attack also wipes its note from the file, not only 
   db.del('entry', 'e1');
   expect(fake().bytes('dimroom.db')).not.toContain('PRIVATE-NOTE-7731');
 });
+
+// Rule 42i: Delete everything tapped while the diary is locked by another reader, with the real store over the real
+// storage file. The lock is held open across the tap: nothing may be half-deleted, nothing lost, and once the lock
+// goes, Delete everything works and the old diary never comes back.
+describe('Delete everything while the storage file is busy', () => {
+  type Store = typeof import('../store');
+  function start() {
+    const handlers: ((s: string) => void)[] = [];
+    const notify = jest.fn();
+    let store!: Store;
+    jest.isolateModules(() => {
+      jest.doMock('../db', () => jest.requireActual('../db.native'));
+      jest.doMock('@/components/confirm', () => ({ notify, confirm: jest.fn() }));
+      const rn = require('react-native');
+      jest.spyOn(rn.AppState, 'addEventListener').mockImplementation(((_: string, h: (s: string) => void) => { handlers.push(h); return { remove() {} }; }) as never);
+      store = require('../store');
+    });
+    return { store, notify, foreground: () => handlers.forEach(h => h('active')) };
+  }
+  type Raw = { exec(sql: string): void; prepare(sql: string): { all(): unknown[] }; close(): void };
+  const other = (): Raw => fake().raw('dimroom.db') as unknown as Raw;
+
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  test('a launch read that hits a lock, then a tap while another read is still open, then the tap again once free', () => {
+    load().replaceAll(diary());
+
+    const writer = other();
+    writer.exec('BEGIN EXCLUSIVE'); // the file is locked as the app starts
+    const { store, foreground } = start();
+    expect(store.savingIsOff()).toBe(true);
+    writer.exec('COMMIT');
+    writer.close();
+
+    const reader = other();
+    reader.exec('BEGIN');
+    reader.prepare('SELECT * FROM entry').all(); // a read still running when Delete everything is tapped
+    expect(store.deleteEverything()).toBe(false); // refused whole: the caller says "nothing was deleted"
+    reader.exec('COMMIT');
+    reader.close();
+    expect(load().loadAll().entries.map(e => e.notes)).toEqual([NOTE]); // nothing half-deleted
+
+    foreground(); // the lock has gone: the diary reads back
+    expect(store.getData().entries.map(e => e.id)).toEqual(['e1']);
+
+    expect(store.deleteEverything()).toBe(true);
+    foreground(); // coming back to the app must not read the old diary over the emptied one
+    expect(store.getData().entries).toEqual([]);
+    const cold = load().loadAll();
+    expect(cold.entries).toEqual([]);
+    expect(cold.medicines).toEqual([]);
+    expect(cold.tags.map(t => t.label)).not.toContain('PRIVATE-TRIGGER-LABEL');
+    expect(fake().bytes('dimroom.db')).not.toContain('PRIVATE-NOTE-7731');
+  });
+
+  test('Delete everything while the first read failed and is still unread: the wipe wins and is not undone by the later read', () => {
+    load().replaceAll(diary());
+    const writer = other();
+    writer.exec('BEGIN EXCLUSIVE');
+    const { store, foreground } = start();
+    writer.exec('COMMIT');
+    writer.close();
+    expect(store.deleteEverything()).toBe(true); // the user chose to wipe a diary the app could not read
+    foreground();
+    expect(store.getData().entries).toEqual([]);
+    expect(load().loadAll().entries).toEqual([]);
+    expect(fake().bytes('dimroom.db')).not.toContain('PRIVATE-NOTE-7731');
+  });
+});

@@ -1,5 +1,6 @@
 // Edge cases: clock changes, month and year ends, leap years, odd text in exports, damaged backups, years of data.
-// Runs in UK time (see jest.setup.js), where the clock changes are.
+// Runs in UK time, where these clock changes are (jest.global-setup.js). The UK-only checks are skipped, and said to
+// be, when a rule 42h run picks another zone; everything else here runs in every zone.
 import { fromBackup, toBackup } from '../backup';
 import { toCsv } from '../csv';
 import {
@@ -14,7 +15,9 @@ const attack = (start: number, end: number | null, severity: number, extra: Part
 const dose = (medicineId: string, takenAt: number): Dose => ({ id: 'x' + n++, medicineId, takenAt, entryId: null, relief: null });
 const data = (p: Partial<Data>): Data => ({ entries: [], medicines: [], doses: [], tags: [], settings: { ...DEFAULT_SETTINGS }, ...p });
 
-test('tests run in UK time', () => {
+const ukTest = Intl.DateTimeFormat().resolvedOptions().timeZone === 'Europe/London' ? test : test.skip;
+
+ukTest('tests run in UK time', () => {
   expect(new Date(at(2026, 7, 1)).getTimezoneOffset()).toBe(-60);
   expect(new Date(at(2026, 12, 1)).getTimezoneOffset()).toBe(0);
 });

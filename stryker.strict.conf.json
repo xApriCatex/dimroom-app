@@ -1,0 +1,31 @@
+{
+  "testRunner": "jest",
+  "jest": {
+    "projectType": "custom",
+    "enableFindRelatedTests": false,
+    "config": {
+      "testPathIgnorePatterns": [
+        "/node_modules/",
+        "calendar-pin\\.test"
+      ]
+    }
+  },
+  "mutate": [
+    "src/lib/model.ts",
+    "src/lib/report.ts",
+    "src/lib/backup.ts",
+    "src/lib/plus.native.ts",
+    "src/lib/rate.ts"
+  ],
+  "coverageAnalysis": "off",
+  "reporters": [
+    "json"
+  ],
+  "jsonReporter": {
+    "fileName": "reports/mutation/strict.json"
+  },
+  "tempDirName": ".stryker-tmp",
+  "concurrency": 3,
+  "timeoutMS": 20000,
+  "_comment": "calendar-pin.test reads the source text, which Stryker rewrites; it guards rule 42e, not behaviour, so it is left out of mutation runs only."
+}

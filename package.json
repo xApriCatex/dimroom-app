@@ -60,6 +60,9 @@
   "private": true,
   "jest": {
     "preset": "jest-expo",
+    "globalSetup": "./jest.global-setup.js",
+    "testPathIgnorePatterns": ["/node_modules/", "<rootDir>/.stryker-tmp/"],
+    "modulePathIgnorePatterns": ["<rootDir>/.stryker-tmp/"],
     "setupFiles": [
       "./jest.setup.js"
     ],
