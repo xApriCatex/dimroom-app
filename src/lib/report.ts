@@ -116,16 +116,16 @@ export function reportHtml(d: Data, r: ReportData, notes: string): string {
   const shown = r.attacks.slice(-MAX_LOG);
   const log = shown.map(a => {
     const meds = d.doses.filter(x => x.entryId === a.id).sort((x, y) => x.takenAt - y.takenAt)
-      .map(x => `${timeFmt.format(x.takenAt)} ${esc(d.medicines.find(m => m.id === x.medicineId)?.name ?? 'Medicine')}${x.relief ? ` (${RELIEF_NAME[x.relief].toLowerCase()})` : ''}`).join('<br>') || '-';
-    const syms = a.tags.map(id => tagName(id, 'symptom')).filter(Boolean).join(', ') || '-';
-    return `<tr><td>${dayFmt.format(a.startAt)}</td><td>${timeFmt.format(a.startAt)}</td><td>${a.endAt ? duration(a.endAt - a.startAt) : 'ongoing'}</td><td>${SEV_WORD[a.severity]}</td><td>${esc(syms)}</td><td>${meds}</td></tr>`;
+      .map(x => `${timeFmt.format(x.takenAt)} <bdi>${esc(d.medicines.find(m => m.id === x.medicineId)?.name ?? 'Medicine')}</bdi>${x.relief ? ` (${RELIEF_NAME[x.relief].toLowerCase()})` : ''}`).join('<br>') || '-';
+    const syms = a.tags.map(id => tagName(id, 'symptom')).filter(Boolean).map(s => `<bdi>${esc(s!)}</bdi>`).join(', ') || '-';
+    return `<tr><td>${dayFmt.format(a.startAt)}</td><td>${timeFmt.format(a.startAt)}</td><td>${a.endAt ? duration(a.endAt - a.startAt) : 'ongoing'}</td><td>${SEV_WORD[a.severity]}</td><td>${syms}</td><td>${meds}</td></tr>`;
   }).join('');
   // Symptoms and triggers are counted on headache entries; daily ratings get their own line, so an empty attack count never
   // reads as "none recorded" when the daily ratings carry them.
   const onDays = r.daySymptoms.length + r.dayTriggers.length > 0;
   const list = (items: [string, number][]) => items.map(([k, n]) => `<tr><td>${esc(k)}</td><td class="r">${n} of ${r.attacks.length} attacks</td></tr>`).join('')
     || `<tr><td>${onDays ? 'None on headache entries' : 'None recorded'}</td></tr>`;
-  const dayList = (items: [string, number][]) => items.map(([k, n]) => `${esc(k)} ${n} of ${r.ratedDays}`).join(', ') || 'none';
+  const dayList = (items: [string, number][]) => items.map(([k, n]) => `<bdi>${esc(k)}</bdi> ${n} of ${r.ratedDays}`).join(', ') || 'none';
   const dayLine = onDays ? `<p><b>On daily ratings</b> (${r.ratedDays} rated ${r.ratedDays === 1 ? 'day' : 'days'}): symptoms ${dayList(r.daySymptoms)}; possible triggers ${dayList(r.dayTriggers)}.</p>` : '';
   const head = `<div class="hd"><h1>Headache diary summary</h1><p>${period}</p></div>`;
   const foot = (p: number) => `<div class="ft"><span>Recorded by the patient in Dimroom. A diary, not a diagnosis.</span><span>Part ${p} of 2</span></div>`;
@@ -163,7 +163,7 @@ ${dayLine}
 ${foot(1)}</div>
 <div class="page">${head}
 <h2>Attack log${r.attacks.length > MAX_LOG ? ` (latest ${MAX_LOG} of ${r.attacks.length})` : ''}</h2><table class="log"><tr><th>Date</th><th>Start</th><th>Length</th><th>Peak</th><th>Symptoms</th><th>Medicine taken</th></tr>${log || '<tr><td colspan="6">No attacks recorded in this period.</td></tr>'}</table>
-<h2>Notes for the appointment</h2><div class="notes">${esc(notes) || '&nbsp;'}</div>
+<h2>Notes for the appointment</h2><div class="notes" dir="auto">${esc(notes) || '&nbsp;'}</div>
 ${foot(2)}</div>
 </body></html>`;
 }
