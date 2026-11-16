@@ -43,3 +43,29 @@ Codex reads:
 - Round 1: 15 findings, all handled (fixed and proven, or answered); the tests tied to purchase-code internals in `mutants-plus.test.ts` were kept because their exact counts kill specific mutants.
 - Round 2 (run 20261116-034931): 7 faults: VACUUM skipped when no free pages, directory retries, retries lost across a restart, a stale path deleting a newer file, the listener leak, junk after the number, an incomplete fallback digit table. All fixed and proven.
 - Round 3 (run 20261116-040439): database and listener fixes judged complete; 3 remaining faults (the clean-up note written only after deleting, any note re-wiping fresh exports, the fallback accepting any non-ASCII character), all fixed and proven.
+
+## Rules 41w-41z, 42b-42v (helper pass)
+
+Proof script: 19 swaps, each fix taken out and the named test seen to fail, then the original copied back and checked byte for byte (`proofs_dimroom.py`, in the helper's scratchpad). New tests: `src/lib/__tests__/rules41w-42v.test.tsx`, rewritten `announce.test.tsx` and `calendar-pin.test.ts`, and `scan-jsx.ts` copied from quarterbook.
+
+| Rule | Result | Proof |
+|---|---|---|
+| 41w restore and exports | Pass: restore checks the whole file before replacing anything, in one step; report and exports work on a snapshot; a wipe during a report is handled | existing tests |
+| 41x / 41y / 42s date range | Fixed: the pickers, the calendar and the store could save a time before 1990, which the backup loader refuses, so every later restore of that diary failed. The browser field also took typed dates outside its range, future ones included. Now nothing before 2 January 1990 (the first local day after the loader's floor in every time zone) can be saved, the calendar stops paging at January 1990, and the browser field ignores typed dates outside its range | 10 proofs |
+| 41z / 42u scan checks | Fixed: the live-region check judged whole files and the date-format check single lines, neither with a catch-and-pass test. Both now read each element or call whole (scan-jsx), with both-ways cases; the Today screen's not-saved notice got its own reason. `csv.ts` held a real invisible byte-order mark; now written as its escape, and a scan over all app and test code holds the line | 3 proofs |
+| 42b storage writes land | Pass (earlier today, `native-db.test.ts`); native mocks use getters and assert the native call | - |
+| 42c older data | Pass (build6 fixture in `native-db.test.ts`); `backup-older.json` is an older-shape backup by design | - |
+| 42f mutation config | Pass: no related-test shortcut, slow and scan tests left out on purpose | - |
+| 42j speed | Pass (B9) | - |
+| 42k money | n/a: no money in the app | - |
+| 42m right-to-left text | Fixed: medicine names, symptoms, daily-rating lists in the PDF are isolated (`<bdi>`), the notes take their own direction; joined labels in the spreadsheet are isolated, a lone label is left as typed | 6 proofs |
+| 42n tax export | n/a: no tax export | - |
+| 42o clock put back | Fixed: the Undo bar stayed until the clock caught up when the clock was put back after a delete; now it ends 8 s either side | 1 proof |
+| 42q test paths | Pass: every test path stays inside the app | - |
+| 42r save and reopen | Pass, now with a round-trip test (every row and setting back, nothing filled in). Unknown settings keys in a backup are carried through unchecked: harmless | test only |
+| 42t double taps | Pass: restore, report and rating prompt are guarded | - |
+| 42v proof hygiene | Pass: phone and browser pickers tested separately; originals kept on disk during each swap | - |
+
+New fault kinds (for the director): a timed notice that never ends when the clock is put back; pickers or calendar reaching dates the backup loader refuses; a browser date field taking typed dates outside its range; scan checks judging whole files or single lines; a literal invisible character in app code; the autosave hook committing a proof's swapped-out file mid-run (the working copy was restored; the next autosave corrects the commit).
+
+Also changed: the printed-report snapshot in `mutants.test.ts` and one expected line in `report.test.ts` now include the `<bdi>` marks and `dir="auto"` (intended); `package.json` keeps `scan-jsx.ts` out of the test run, as quarterbook does (jest ran it as an empty suite and failed). One more fault kind: a shared helper copied into `__tests__` without the matching jest ignore line.

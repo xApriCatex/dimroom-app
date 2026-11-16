@@ -33,7 +33,7 @@ table.cal { border-collapse: separate; border-spacing: 2pt; width: auto; } .cal 
 <div class="ft"><span>Recorded by the patient in Dimroom. A diary, not a diagnosis.</span><span>Part 1 of 2</span></div></div>
 <div class="page"><div class="hd"><h1>Headache diary summary</h1><p>16 Mar 2026 to 15 Jun 2026 (92 days)</p></div>
 <h2>Attack log</h2><table class="log"><tr><th>Date</th><th>Start</th><th>Length</th><th>Peak</th><th>Symptoms</th><th>Medicine taken</th></tr><tr><td colspan="6">No attacks recorded in this period.</td></tr></table>
-<h2>Notes for the appointment</h2><div class="notes">&nbsp;</div>
+<h2>Notes for the appointment</h2><div class="notes" dir="auto">&nbsp;</div>
 <div class="ft"><span>Recorded by the patient in Dimroom. A diary, not a diagnosis.</span><span>Part 2 of 2</span></div></div>
 </body></html>"
 `;
@@ -68,11 +68,11 @@ table.cal { border-collapse: separate; border-spacing: 2pt; width: auto; } .cal 
 <h2>Medicine (as entered by the patient)</h2><table><tr><th>Medicine</th><th>Doses</th><th>Days used</th><th>Days a month</th><th>Patient's own monthly limit</th><th>Relief reported</th></tr>
 <tr><td>Sumatriptan</td><td>4</td><td>3</td><td>1</td><td>10 days</td><td>1 helped, 1 a bit, 1 didn't</td></tr></table>
 <div class="two"><div><h2>Possible triggers (patient's notes, from headache entries)</h2><table><tr><td>Stress</td><td class="r">2 of 4 attacks</td></tr><tr><td>Poor sleep</td><td class="r">1 of 4 attacks</td></tr></table></div><div><h2>Symptoms (from headache entries)</h2><table><tr><td>Nausea</td><td class="r">2 of 4 attacks</td></tr><tr><td>Aura</td><td class="r">1 of 4 attacks</td></tr></table></div></div>
-<p><b>On daily ratings</b> (2 rated days): symptoms Light sensitivity 1 of 2; possible triggers Period 2 of 2.</p>
+<p><b>On daily ratings</b> (2 rated days): symptoms <bdi>Light sensitivity</bdi> 1 of 2; possible triggers <bdi>Period</bdi> 2 of 2.</p>
 <div class="ft"><span>Recorded by the patient in Dimroom. A diary, not a diagnosis.</span><span>Part 1 of 2</span></div></div>
 <div class="page"><div class="hd"><h1>Headache diary summary</h1><p>16 Mar 2026 to 15 Jun 2026 (92 days)</p></div>
-<h2>Attack log</h2><table class="log"><tr><th>Date</th><th>Start</th><th>Length</th><th>Peak</th><th>Symptoms</th><th>Medicine taken</th></tr><tr><td>Mon 16 Mar</td><td>0:00</td><td>1 h</td><td>Mild</td><td>aura</td><td>0:00 Sumatriptan (helped)</td></tr><tr><td>Thu 02 Apr</td><td>8:00</td><td>12 h</td><td>Moderate</td><td>nausea</td><td>9:00 Sumatriptan (helped a bit)<br>15:00 Sumatriptan (didn't help)</td></tr><tr><td>Wed 20 May</td><td>22:00</td><td>10 h</td><td>Severe</td><td>nausea</td><td>23:00 Sumatriptan</td></tr><tr><td>Mon 15 Jun</td><td>16:00</td><td>ongoing</td><td>Moderate</td><td>-</td><td>-</td></tr></table>
-<h2>Notes for the appointment</h2><div class="notes">Ask about &lt;triptans&gt; &amp; &quot;rebound&quot;</div>
+<h2>Attack log</h2><table class="log"><tr><th>Date</th><th>Start</th><th>Length</th><th>Peak</th><th>Symptoms</th><th>Medicine taken</th></tr><tr><td>Mon 16 Mar</td><td>0:00</td><td>1 h</td><td>Mild</td><td><bdi>aura</bdi></td><td>0:00 <bdi>Sumatriptan</bdi> (helped)</td></tr><tr><td>Thu 02 Apr</td><td>8:00</td><td>12 h</td><td>Moderate</td><td><bdi>nausea</bdi></td><td>9:00 <bdi>Sumatriptan</bdi> (helped a bit)<br>15:00 <bdi>Sumatriptan</bdi> (didn't help)</td></tr><tr><td>Wed 20 May</td><td>22:00</td><td>10 h</td><td>Severe</td><td><bdi>nausea</bdi></td><td>23:00 <bdi>Sumatriptan</bdi></td></tr><tr><td>Mon 15 Jun</td><td>16:00</td><td>ongoing</td><td>Moderate</td><td>-</td><td>-</td></tr></table>
+<h2>Notes for the appointment</h2><div class="notes" dir="auto">Ask about &lt;triptans&gt; &amp; &quot;rebound&quot;</div>
 <div class="ft"><span>Recorded by the patient in Dimroom. A diary, not a diagnosis.</span><span>Part 2 of 2</span></div></div>
 </body></html>"
 `;

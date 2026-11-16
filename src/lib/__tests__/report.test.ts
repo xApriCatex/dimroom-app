@@ -106,5 +106,5 @@ test('Codex review 6: symptoms and triggers on daily ratings are shown, never "N
   expect(html).not.toContain('None recorded');
   expect(html).toContain('None on headache entries');
   expect(html).toContain('Symptoms (from headache entries)');
-  expect(html).toContain('<b>On daily ratings</b> (2 rated days): symptoms Nausea 2 of 2; possible triggers Poor sleep 1 of 2.');
+  expect(html).toContain('<b>On daily ratings</b> (2 rated days): symptoms <bdi>Nausea</bdi> 2 of 2; possible triggers <bdi>Poor sleep</bdi> 1 of 2.');
 });
