@@ -9,7 +9,7 @@ import { reportData, reportHtml } from '@/lib/report';
 import { sharePdf } from '@/lib/share';
 import { readyToExport, setSetting, useData, useNow } from '@/lib/store';
 
-const fileDate = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+const fileDate = new Intl.DateTimeFormat(undefined, { calendar: 'gregory', day: 'numeric', month: 'short', year: 'numeric' });
 
 export default function Report() {
   const d = useData();
