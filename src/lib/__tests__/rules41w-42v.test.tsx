@@ -116,16 +116,17 @@ describe('42o: the Undo bar ends when the clock is put back', () => {
     expect(h.result.current?.entry.id).toBe(e.id);
     for (const [t, shown] of [[at - 4_000, true], [at + 7_000, true], [at + 9_000, false], [at - 3_600_000, false]] as const) {
       now = t;
-      h.rerender(undefined);
+      await h.rerender(undefined);
       expect([t - at, Boolean(h.result.current)]).toEqual([t - at, shown]);
     }
-    store.undoDelete();
+    await act(async () => store.undoDelete());
   });
 });
 
 const RTL: Data = {
   entries: [{ id: 'a', kind: 'attack', startAt: Date.UTC(2026, 10, 10, 9), endAt: Date.UTC(2026, 10, 10, 12), severity: 2, day: null,
-    notes: 'שלום', tags: ['s1', 's2', 't1', 't2'], createdAt: 0, updatedAt: 0 }],
+    notes: 'שלום', tags: ['s1', 's2', 't1', 't2'], createdAt: 0, updatedAt: 0 },
+  { id: 'r', kind: 'day', startAt: Date.UTC(2026, 10, 12, 12), endAt: null, severity: 2, day: '2026-11-12', notes: '', tags: ['s2'], createdAt: 0, updatedAt: 0 }],
   medicines: [{ id: 'm', name: 'אקמול', limitDays: null, hidden: false, sort: 0 }],
   doses: [{ id: 'x', entryId: 'a', medicineId: 'm', takenAt: Date.UTC(2026, 10, 10, 10), relief: 'good' }],
   tags: [
@@ -143,6 +144,7 @@ describe('42m: right-to-left names beside other text are isolated', () => {
     expect(csv).toContain(`Nausea; ${FSI}בחילה${PDI}`);
     expect(csv).toContain(`Stress; ${FSI}لحر${PDI}`);
     expect(csv).toContain(',שלום\r\n'); // a note is its own cell
+    expect(csv).toContain(',בחילה,,'); // a lone label is the whole cell
     expect(csv.charCodeAt(0)).toBe(0xfeff); // the byte-order mark is still written
   });
 
@@ -177,7 +179,7 @@ describe('42u: no invisible characters in the app code or the tests', () => {
     expect(INVISIBLE.test(`no${String.fromCodePoint(0x200b)}-announce:`)).toBe(true);
     expect(INVISIBLE.test("return '\\ufeff' + lines, with a tab\tand a curly ’ quote")).toBe(false);
   });
-  for (const f of [...sources(join(ROOT, 'src')), ...sources(join(ROOT, 'test-support')), join(ROOT, 'jest.global-setup.js')]) {
+  for (const f of [...sources(join(ROOT, 'src')), ...sources(join(ROOT, 'test-support')), join(ROOT, 'jest.global-setup.js'), join(ROOT, 'jest.setup.js')]) {
     it(`${f.slice(ROOT.length + 1)} holds none`, () => {
       const lines = readFileSync(f, 'utf8').split('\n');
       expect(lines.map((l, i) => (INVISIBLE.test(l) ? i + 1 : 0)).filter(Boolean)).toEqual([]);
