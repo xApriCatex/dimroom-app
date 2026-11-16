@@ -20,7 +20,7 @@ function files(d: string): string[] {
 const FORMATTERS = ['Intl\\.DateTimeFormat', 'toLocaleDateString', 'toLocaleString'];
 /** The argument text of each date format in a file that shows a date part but does not name the Western calendar. */
 const unpinned = (s: string) =>
-  s.split('\n').filter(a => /\b(year|month|day|weekday|dateStyle)\b/.test(a) && !/calendar:\s*'gregory'/.test(a));
+  callArgs(s, FORMATTERS).filter(a => /\b(year|month|day|weekday|dateStyle)\b/.test(a) && !/calendar:\s*'gregory'/.test(a));
 
 it('the check catches an unpinned date format, even split over lines, and passes a pinned or time-only one', () => {
   expect(unpinned("const f = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });")).toHaveLength(1);
