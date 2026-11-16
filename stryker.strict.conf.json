@@ -6,7 +6,8 @@
     "config": {
       "testPathIgnorePatterns": [
         "/node_modules/",
-        "calendar-pin\\.test"
+        "calendar-pin\\.test",
+        "scale(-real)?\\.test"
       ]
     }
   },
@@ -28,6 +29,6 @@
   "tempDirName": ".stryker-tmp",
   "concurrency": 3,
   "timeoutMS": 20000,
-  "_comment": "calendar-pin.test reads the source text, which Stryker rewrites; it guards rule 42e, not behaviour, so it is left out of mutation runs only.",
+  "_comment": "calendar-pin.test reads the source text, which Stryker rewrites; it guards rule 42e, not behaviour, so it is left out of mutation runs only. The scale tests time real work in ms; instrumented code is slower, so they are left out of mutation runs only (they run in the normal suite).",
   "dryRunTimeoutMinutes": 20
 }
