@@ -28,5 +28,6 @@
   "tempDirName": ".stryker-tmp",
   "concurrency": 3,
   "timeoutMS": 20000,
-  "_comment": "calendar-pin.test reads the source text, which Stryker rewrites; it guards rule 42e, not behaviour, so it is left out of mutation runs only."
+  "_comment": "calendar-pin.test reads the source text, which Stryker rewrites; it guards rule 42e, not behaviour, so it is left out of mutation runs only.",
+  "dryRunTimeoutMinutes": 20
 }
