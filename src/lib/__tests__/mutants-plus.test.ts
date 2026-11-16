@@ -1,0 +1,198 @@
+// B3 (mutation testing): Plus purchase flows no other test drove (buying, cancelling, Apple's errors, Manage, the screen
+// being told of changes). Apple's purchase module is a stand-in; everything after it is the real plus.native.ts.
+import { CHECK_FAILED } from '../plus-common';
+
+type Plus = typeof import('../plus.native');
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type Kit = Record<string, jest.Mock> & { ErrorCode: { UserCancelled: string } };
+
+const YEAR = 'app.dimroom.plus.yearly', MONTH = 'app.dimroom.plus.monthly';
+const active = [{ productId: YEAR, isActive: true }];
+const tick = () => new Promise(r => setTimeout(r, 0));
+
+function load(over: Record<string, unknown> | null) {
+  const handlers: ((s: string) => void)[] = [];
+  const screen: { subscribe?: (l: () => void) => () => void } = {};
+  let plus!: Plus, kit!: Kit, openURL!: jest.Mock;
+  jest.isolateModules(() => {
+    if (over) {
+      jest.doMock('expo-iap', () => ({
+        ErrorCode: { UserCancelled: 'user-cancelled' },
+        purchaseUpdatedListener: jest.fn(), purchaseErrorListener: jest.fn(), finishTransaction: jest.fn(async () => {}),
+        initConnection: jest.fn(async () => true), getActiveSubscriptions: jest.fn(async () => []),
+        fetchProducts: jest.fn(async () => [{ id: YEAR, displayPrice: '£24.99' }, { id: MONTH, displayPrice: '£2.99' }]),
+        restorePurchases: jest.fn(async () => {}), requestPurchase: jest.fn(async () => {}), showManageSubscriptionsIOS: jest.fn(async () => {}),
+        ...over,
+      }));
+    } else {
+      jest.doMock('expo-iap', () => { throw new Error('The purchase module is not in this build'); });
+    }
+    // The screen's hook: keep the subscribe function the screen would be handed, and read the current state.
+    jest.doMock('react', () => ({ ...jest.requireActual('react'),
+      useSyncExternalStore: (sub: (l: () => void) => () => void, get: () => unknown) => { screen.subscribe = sub; return get(); } }));
+    const url = jest.fn(() => Promise.resolve(true));
+    openURL = url;
+    jest.doMock('react-native/Libraries/Linking/Linking', () => ({ __esModule: true, default: { openURL: url } }));
+    const rn = require('react-native');
+    jest.spyOn(rn.AppState, 'addEventListener').mockImplementation(((_: string, h: (s: string) => void) => { handlers.push(h); return { remove() {} }; }) as never);
+    plus = require('../plus.native');
+    require('react-native').Linking.openURL = url; // the index may hand out an earlier copy of Linking: cover both
+    if (over) kit = require('expo-iap');
+  });
+  const appState = async (s: string) => { handlers.forEach(h => h(s)); await tick(); };
+  const peek = () => plus.usePlus();
+  return { plus, kit, openURL, appState, peek, screen };
+}
+
+beforeEach(() => jest.useFakeTimers({ doNotFake: ['setTimeout', 'nextTick', 'setImmediate', 'queueMicrotask'] }));
+afterEach(() => jest.useRealTimers());
+
+test('before the App Store answers: checking, no prices, nothing busy', () => {
+  const { peek } = load({});
+  expect(peek()).toEqual({ status: 'checking', offers: [], busy: false, error: null, checkError: null, has: false });
+});
+
+test("buying asks Apple's sheet for that plan as a subscription, clears an old error, and a second tap while it is open does nothing", async () => {
+  const { plus, kit, peek } = load({});
+  await plus.startPlus();
+  kit.purchaseErrorListener.mock.calls[0][0]({ code: 'network', message: 'Old failure' });
+  expect(peek().error).toBe('Old failure');
+  let open!: () => void;
+  kit.requestPurchase.mockImplementation(() => new Promise<void>(r => { open = r; }));
+  const buying = plus.buyPlus(MONTH);
+  expect(peek()).toMatchObject({ busy: true, error: null });
+  await plus.buyPlus(YEAR);
+  expect(kit.requestPurchase).toHaveBeenCalledTimes(1);
+  expect(kit.requestPurchase).toHaveBeenCalledWith({ request: { apple: { sku: MONTH } }, type: 'subs' });
+  open(); await buying;
+});
+
+test('a purchase sheet that fails to open clears the spinner', async () => {
+  const { plus, kit, peek } = load({ requestPurchase: jest.fn(async () => { throw new Error('sheet failed'); }) });
+  await plus.startPlus();
+  await plus.buyPlus(YEAR);
+  expect(kit.requestPurchase).toHaveBeenCalled();
+  expect(peek().busy).toBe(false);
+});
+
+test('a purchase that lands is finished with Apple as a subscription (not used up), unlocks Plus and clears the spinner', async () => {
+  const { plus, kit, peek } = load({});
+  await plus.startPlus();
+  kit.requestPurchase.mockImplementation(() => new Promise(() => {}));
+  void plus.buyPlus(YEAR);
+  kit.getActiveSubscriptions.mockResolvedValue(active);
+  const p = { productId: YEAR, id: 't1' };
+  await kit.purchaseUpdatedListener.mock.calls[0][0](p);
+  expect(kit.finishTransaction).toHaveBeenCalledWith({ purchase: p, isConsumable: false });
+  expect(peek()).toMatchObject({ status: 'plus', busy: false, error: null });
+});
+
+test("a purchase for some other app's product is left alone", async () => {
+  const { plus, kit } = load({});
+  await plus.startPlus();
+  const asked = kit.getActiveSubscriptions.mock.calls.length;
+  await kit.purchaseUpdatedListener.mock.calls[0][0]({ productId: 'other.app.coins', id: 't2' });
+  expect(kit.finishTransaction).not.toHaveBeenCalled();
+  expect(kit.getActiveSubscriptions.mock.calls.length).toBe(asked);
+});
+
+test("cancelling Apple's sheet is silent; a real failure is shown; both clear the spinner", async () => {
+  const { plus, kit, peek } = load({});
+  await plus.startPlus();
+  const failed = kit.purchaseErrorListener.mock.calls[0][0];
+  kit.requestPurchase.mockImplementation(() => new Promise(() => {}));
+  void plus.buyPlus(YEAR);
+  failed({ code: 'user-cancelled', message: 'The user cancelled' });
+  expect(peek()).toMatchObject({ busy: false, error: null });
+  void plus.buyPlus(YEAR);
+  failed({ code: 'network', message: 'Payment could not be completed' });
+  expect(peek()).toMatchObject({ busy: false, error: 'Payment could not be completed' });
+});
+
+test('coming back to the app checks again; going to the background does not', async () => {
+  const { plus, kit, appState } = load({});
+  await plus.startPlus();
+  const n = kit.getActiveSubscriptions.mock.calls.length;
+  await appState('background');
+  expect(kit.getActiveSubscriptions.mock.calls.length).toBe(n);
+  await appState('active');
+  expect(kit.getActiveSubscriptions.mock.calls.length).toBe(n + 1);
+});
+
+test('connecting twice connects once; reconnecting after a failed launch does not add the purchase listeners again', async () => {
+  const { plus, kit } = load({ initConnection: jest.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(true) });
+  await plus.startPlus();
+  await plus.startPlus();
+  await plus.startPlus();
+  expect(kit.initConnection).toHaveBeenCalledTimes(2);
+  expect(kit.purchaseUpdatedListener).toHaveBeenCalledTimes(1);
+  expect(kit.purchaseErrorListener).toHaveBeenCalledTimes(1);
+});
+
+test('a first check that fails says so and shows the free plan, never "checking" for ever; a subscriber whose check fails keeps Plus without the warning', async () => {
+  const { plus, kit, peek } = load({ getActiveSubscriptions: jest.fn(async () => { throw new Error('offline'); }) });
+  await plus.startPlus();
+  expect(peek()).toMatchObject({ status: 'free', checkError: CHECK_FAILED });
+  kit.getActiveSubscriptions.mockResolvedValueOnce(active);
+  await plus.checkAgain();
+  expect(peek()).toMatchObject({ status: 'plus', checkError: null });
+  await plus.checkAgain();
+  expect(peek()).toMatchObject({ status: 'plus', checkError: null });
+});
+
+test('Restore shows the spinner while Apple syncs; a sync that works with a check that fails is "failed", not "nothing to restore"', async () => {
+  let synced!: () => void;
+  const { plus, kit, peek } = load({ restorePurchases: jest.fn(() => new Promise<void>(r => { synced = r; })) });
+  await plus.startPlus();
+  kit.getActiveSubscriptions.mockRejectedValue(new Error('offline'));
+  const restoring = plus.restorePlus();
+  expect(peek().busy).toBe(true);
+  synced();
+  expect(await restoring).toBe('failed');
+  expect(peek().busy).toBe(false);
+});
+
+test('prices that cannot be reached say so', async () => {
+  const { plus, peek } = load({ fetchProducts: jest.fn(async () => { throw new Error('offline'); }) });
+  await plus.startPlus();
+  expect(peek().error).toBe("Couldn't reach the App Store. Check your connection and try again.");
+});
+
+test('asking for prices, or Try again, before the first connection connects first', async () => {
+  const a = load({});
+  await a.plus.loadOffers();
+  expect(a.kit.initConnection).toHaveBeenCalledTimes(1);
+  const b = load({});
+  await b.plus.checkAgain();
+  expect(b.kit.initConnection).toHaveBeenCalledTimes(1);
+});
+
+test("Manage subscription opens Apple's own sheet; if that fails, Apple's web page", async () => {
+  const { plus, kit, openURL } = load({});
+  await plus.manageSubscription();
+  expect(kit.showManageSubscriptionsIOS).toHaveBeenCalled();
+  expect(openURL).not.toHaveBeenCalled();
+  kit.showManageSubscriptionsIOS.mockRejectedValueOnce(new Error('no sheet'));
+  await plus.manageSubscription();
+  expect(openURL).toHaveBeenCalledWith('https://apps.apple.com/account/subscriptions');
+});
+
+test('a build without the purchase module: Manage opens the web page and no failed-check warning appears', async () => {
+  const { plus, openURL, peek } = load(null);
+  await plus.manageSubscription();
+  expect(openURL).toHaveBeenCalledWith('https://apps.apple.com/account/subscriptions');
+  expect(peek().checkError).toBeNull();
+});
+
+test('the Plus screen is told about every change, and stops being told once it has gone', async () => {
+  const { plus, peek, screen } = load({});
+  peek();
+  const told = jest.fn();
+  const leave = screen.subscribe!(told);
+  await plus.startPlus();
+  expect(told).toHaveBeenCalled();
+  const n = told.mock.calls.length;
+  leave();
+  await plus.checkAgain();
+  expect(told.mock.calls.length).toBe(n);
+});
