@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { Button, Card, Field, Muted, NameField, Screen, SwitchRow, useBigText } from '@/components/ui';
-import { parseLimit } from '@/lib/model';
+import { readLimit } from '@/lib/model';
 import { usePlus } from '@/lib/plus';
 import { saveMedicine, useData } from '@/lib/store';
 
@@ -13,6 +13,7 @@ export default function Medicines() {
   const big = useBigText();
   const taken = (id: string) => (name: string) => medicines.some(x => x.id !== id && x.name.trim().toLowerCase() === name.trim().toLowerCase());
   const [name, setName] = useState('');
+  const [typed, setTyped] = useState<Record<string, string>>({}); // limit boxes the person is typing in, by medicine
   const add = () => {
     if (!name.trim()) return;
     saveMedicine({ name: name.trim() });
@@ -27,9 +28,21 @@ export default function Medicines() {
           <NameField saved={m.name} label="Medicine name" taken={taken(m.id)} save={name => saveMedicine({ ...m, name })} />
           <View style={[st.limit, big && st.stacked]}>
             <Muted style={big ? undefined : { flex: 1 }}>Days a month your doctor said (optional)</Muted>
-            <LimitField saved={m.limitDays} save={limitDays => saveMedicine({ ...m, limitDays })} name={m.name} />
+            {/* Shows exactly what was typed; saves only what readLimit can read (rule 43p). Until the person types, it
+                shows the saved limit, so a limit that arrives later (a restore) fills in. */}
+            <Field style={{ width: 80, textAlign: 'center' }} keyboardType="number-pad" placeholder="-"
+              value={typed[m.id] ?? (m.limitDays ? String(m.limitDays) : '')}
+              onChangeText={t => {
+                setTyped(x => ({ ...x, [m.id]: t }));
+                const v = readLimit(t);
+                if (v !== undefined) saveMedicine({ ...m, limitDays: v });
+              }}
+              onBlur={() => { if (readLimit(typed[m.id] ?? '') !== undefined) setTyped(({ [m.id]: _, ...x }) => x); }}
+              accessibilityLabel={`Monthly limit in days for ${m.name}`} />
           </View>
-          <LimitError text={typed[m.id]} />
+          {typed[m.id] !== undefined && readLimit(typed[m.id]) === undefined
+            ? <Muted accessibilityLiveRegion="polite">{`"${typed[m.id].trim()}" isn't a whole number of days from 1 to 31, so it wasn't saved. ${m.limitDays ? `The limit is still ${m.limitDays} days.` : 'There is still no limit.'}`}</Muted>
+            : null}
           <SwitchRow label="Show when adding medicine" value={!m.hidden} onChange={v => saveMedicine({ ...m, hidden: !v })}
             hint={m.hidden ? 'Hidden from the list only. Its doses stay in your history, totals, report and export.' : undefined} />
         </Card>
