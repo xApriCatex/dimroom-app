@@ -8,6 +8,7 @@ const mockLocked = new Set<string>(); // files the system still has open: deleti
 const mockDirs = new Set<string>(); // folders in the cache (iOS: a File made from a folder's address says it does not exist)
 const mockPrints: (() => void)[] = [];
 let mockListFails = false;
+let mockWrite: () => unknown = () => undefined;
 const mockNoteAtDelete: boolean[] = []; // for each cache file deleted: was the clean-up already noted on disk?
 const mockShareAsync = jest.fn(async (_uri: string) => {});
 
@@ -31,7 +32,7 @@ jest.mock('expo-file-system', () => {
     }
     move(to: File) { mockDisk.delete(this.uri); mockDisk.add(to.uri); this.uri = to.uri; }
     create() { mockDisk.add(this.uri); }
-    write() {}
+    write() { return mockWrite(); }
   }
   class Directory {
     uri: string;
@@ -48,6 +49,7 @@ jest.mock('expo-file-system', () => {
 });
 
 let share!: Share;
+let mockRn!: typeof import('react-native');
 beforeEach(() => {
   mockDisk.clear();
   mockLocked.clear();
@@ -55,8 +57,13 @@ beforeEach(() => {
   mockNoteAtDelete.length = 0;
   mockPrints.length = 0;
   mockListFails = false;
+  mockWrite = () => undefined;
   mockShareAsync.mockClear();
-  jest.isolateModules(() => { share = require('../share.native'); });
+  jest.isolateModules(() => {
+    require('react-native').AppState.currentState = 'active'; // the fresh stand-in has none (rule 43l)
+    share = require('../share.native');
+    mockRn = require('react-native');
+  });
 });
 
 test('a report finished after Delete everything is deleted and never shared', async () => {
@@ -167,4 +174,29 @@ test('an old report still stuck does not make every later share wipe the exports
   await share.shareText('a,b', 'fresh.csv', 'text/csv');
   await share.shareText('c,d', 'other.csv', 'text/csv');
   expect([...mockDisk].filter(u => u.startsWith('cache/')).sort()).toEqual(['cache/fresh.csv', 'cache/old report.pdf', 'cache/other.csv']);
+});
+
+// Rule 43l (Codex read 2026-11-17): the share sheet is checked again at the moment it would open.
+test('a report or export finished after the person left the app is not shown over another app', async () => {
+  const replaced = jest.replaceProperty(mockRn.AppState, 'currentState', 'background');
+  const making = share.sharePdf('<p>diary</p>', 'Dimroom report.pdf');
+  mockPrints[0]();
+  await making;
+  await share.shareText('a,b', 'diary.csv', 'text/csv');
+  expect(mockShareAsync).not.toHaveBeenCalled();
+  replaced.restore();
+  await share.shareText('a,b', 'diary.csv', 'text/csv');
+  expect(mockShareAsync).toHaveBeenCalledTimes(1);
+});
+
+test('an export finished writing after Delete everything is deleted and never shared', async () => {
+  let wrote!: () => void;
+  mockWrite = () => new Promise<void>(r => { wrote = r; });
+  const exporting = share.shareText('a,b', 'diary.csv', 'text/csv');
+  share.clearFiles();
+  mockDisk.add('cache/diary.csv'); // the write lands after the wipe
+  wrote();
+  await exporting;
+  expect(mockShareAsync).not.toHaveBeenCalled();
+  expect(mockDisk.has('cache/diary.csv')).toBe(false);
 });
