@@ -1,11 +1,14 @@
 // Medicines: the user's own list, each with an optional monthly limit they were given. Dimroom only counts against it.
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, StyleSheet, View } from 'react-native';
 
 import { Button, Card, Field, Muted, NameField, Screen, SwitchRow, useBigText } from '@/components/ui';
 import { readLimit } from '@/lib/model';
 import { usePlus } from '@/lib/plus';
 import { saveMedicine, useData } from '@/lib/store';
+
+const refusal = (typed: string, saved: number | null) =>
+  `"${typed.trim()}" isn't a whole number of days from 1 to 31, so it wasn't saved. ${saved ? `The limit is still ${saved} days.` : 'There is still no limit.'}`;
 
 export default function Medicines() {
   const { medicines } = useData();
@@ -37,11 +40,16 @@ export default function Medicines() {
                 const v = readLimit(t);
                 if (v !== undefined) saveMedicine({ ...m, limitDays: v });
               }}
-              onBlur={() => { if (readLimit(typed[m.id] ?? '') !== undefined) setTyped(({ [m.id]: _, ...x }) => x); }}
+              onBlur={() => {
+                const t = typed[m.id];
+                if (t === undefined) return;
+                if (readLimit(t) !== undefined) setTyped(({ [m.id]: _, ...x }) => x);
+                else AccessibilityInfo.announceForAccessibility(refusal(t, m.limitDays)); // said once on leaving the box, not per key
+              }}
               accessibilityLabel={`Monthly limit in days for ${m.name}`} />
           </View>
           {typed[m.id] !== undefined && readLimit(typed[m.id]) === undefined
-            ? <Muted accessibilityLiveRegion="polite">{`"${typed[m.id].trim()}" isn't a whole number of days from 1 to 31, so it wasn't saved. ${m.limitDays ? `The limit is still ${m.limitDays} days.` : 'There is still no limit.'}`}</Muted>
+            ? <Muted>{refusal(typed[m.id], m.limitDays)}</Muted>
             : null}
           <SwitchRow label="Show when adding medicine" value={!m.hidden} onChange={v => saveMedicine({ ...m, hidden: !v })}
             hint={m.hidden ? 'Hidden from the list only. Its doses stay in your history, totals, report and export.' : undefined} />
