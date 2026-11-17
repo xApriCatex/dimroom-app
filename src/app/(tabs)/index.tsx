@@ -36,7 +36,7 @@ export default function Today() {
   useEffect(() => {
     if (!due) return;
     let live = true;
-    askIfCalm(getData, asked => { try { setSetting('rateAsked', asked); return isSaved('setting:rateAsked'); } catch { return false; } },
+    void askIfCalm(getData, asked => { try { setSetting('rateAsked', asked); return isSaved('setting:rateAsked'); } catch { return false; } },
       Date.now, () => live && focused.current);
     return () => { live = false; };
   }, [due]);

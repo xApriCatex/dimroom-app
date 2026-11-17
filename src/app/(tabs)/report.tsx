@@ -56,7 +56,7 @@ export default function Report() {
         onChangeText={t => setSetting('reportNotes', t)} />
 
       {plus ? (
-        <Button label={busy ? 'Making the report…' : 'Create and share PDF'} big busy={busy} onPress={() => { if (!busy) make(); }} />
+        <Button label={busy ? 'Making the report…' : 'Create and share PDF'} big busy={busy} onPress={() => { if (!busy) void make(); }} />
       ) : (
         <Button label="Get Plus to create the PDF" big onPress={() => router.push('/plus')} />
       )}

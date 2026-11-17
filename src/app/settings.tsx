@@ -41,7 +41,9 @@ export default function Settings() {
   const plus = usePlus();
 
   const exportAs = (what: string, make: () => string, name: string, type: string) => {
-    if (readyToExport(what)) shareText(make(), `${name} ${dateKey(Date.now())}.${type === 'text/csv' ? 'csv' : 'json'}`, type);
+    if (!readyToExport(what)) return;
+    shareText(make(), `${name} ${dateKey(Date.now())}.${type === 'text/csv' ? 'csv' : 'json'}`, type)
+      .catch(e => notify("Couldn't create the file", (e as Error).message));
   };
 
   const wipe = async () => {

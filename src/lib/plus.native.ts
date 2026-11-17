@@ -87,8 +87,8 @@ export async function startPlus() {
     // A subscription can end, renew or be refunded while the app sits open: check again whenever it comes back, and hourly.
     // If the App Store could not be reached at launch, connect again then, so a subscriber is not left locked out.
     const again = () => (started ? refreshPlus() : startPlus());
-    AppState.addEventListener('change', s => { if (s === 'active') again(); });
-    setInterval(again, 3_600_000);
+    AppState.addEventListener('change', s => { if (s === 'active') void again(); });
+    setInterval(() => void again(), 3_600_000);
   }
   try {
     await kit.initConnection();

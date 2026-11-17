@@ -61,7 +61,7 @@ export async function sharePdf(html: string, name: string) {
   if (mine !== wipes) { remove(made); noteOwed(); return; }
   const dest = new File(Paths.cache, name);
   replace(dest);
-  made.move(dest);
+  await made.move(dest);
   await Sharing.shareAsync(dest.uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: 'Share report' });
 }
 
@@ -70,7 +70,7 @@ export async function shareText(text: string, name: string, mimeType: string) {
   const f = new File(Paths.cache, name);
   replace(f);
   f.create();
-  f.write(text);
+  await f.write(text); // a promise from Expo 58 on (rule 43d): share only once written
   await Sharing.shareAsync(f.uri, { mimeType, dialogTitle: 'Save or send' });
 }
 

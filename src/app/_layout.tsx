@@ -11,7 +11,7 @@ const pushed = { headerShown: true, headerStyle: { backgroundColor: C.bg }, head
   headerTitleStyle: { fontFamily: F.serif, fontWeight: '600' as const }, headerBackButtonDisplayMode: 'minimal' as const };
 
 export default function RootLayout() {
-  useEffect(() => { startPlus(); finishCleanup(); }, []);
+  useEffect(() => { void startPlus(); finishCleanup(); }, []);
   return (
     <ThemeProvider value={theme}>
       <StatusBar style="light" />
