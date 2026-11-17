@@ -20,12 +20,15 @@ export function readBackup(text: string, now = Date.now()): { data: Data; filled
   if (!o || o.format !== FORMAT || !Array.isArray(o.entries)) throw new Error("That file isn't a Dimroom backup.");
   // Check every row before anything is replaced, so a damaged file is refused in plain words.
   // Every backup Dimroom writes has all four lists, so a missing one means the file was cut short or edited.
-  const damaged = () => { throw new Error('That backup file is damaged, so nothing was changed.'); };
+  // Rule 43n: every damaged part is counted (a row, a missing list, a setting of the wrong kind) and the refusal says how many.
+  let bad = 0;
+  const damaged = () => { bad++; };
   const rows = (k: string, ok: (r: Record<string, unknown>) => boolean) => {
     const list = o[k];
-    if (!Array.isArray(list) || !list.every(r => r && typeof r === 'object' && typeof r.id === 'string' && ok(r))) damaged();
-    if (new Set((list as { id: string }[]).map(r => r.id)).size !== (list as unknown[]).length) damaged(); // one id, one row
-    return list as Record<string, unknown>[];
+    if (!Array.isArray(list)) { damaged(); return []; }
+    const good = (list as Record<string, unknown>[]).filter(r => r && typeof r === 'object' && typeof r.id === 'string' && ok(r));
+    bad += list.length - good.length + good.length - new Set(good.map(r => r.id)).size; // one id, one row
+    return good;
   };
   const optText = (v: unknown) => v === undefined || typeof v === 'string';
   const optBool = (v: unknown) => v === undefined || typeof v === 'boolean';
@@ -35,8 +38,8 @@ export function readBackup(text: string, now = Date.now()): { data: Data; filled
   if (o.version !== 1 || (o.settings !== undefined && (typeof o.settings !== 'object' || o.settings === null))) damaged();
   // A setting of the wrong kind (a report period of "abc") would stop screens from opening, so it is damage too.
   const st = (o.settings ?? {}) as Record<string, unknown>;
-  if (![st.onboarded, st.dailyMode, st.haptics].every(optBool) || !optText(st.reportNotes)
-    || (st.reportMonths !== undefined && ![1, 3, 6].includes(st.reportMonths as number))) damaged();
+  bad += [st.onboarded, st.dailyMode, st.haptics].filter(v => !optBool(v)).length + (optText(st.reportNotes) ? 0 : 1)
+    + (st.reportMonths !== undefined && ![1, 3, 6].includes(st.reportMonths as number) ? 1 : 0);
   const medicines = rows('medicines', r => typeof r.name === 'string' && r.name.trim() !== '' && optBool(r.hidden)
     && (r.limitDays === null || r.limitDays === undefined || (Number.isInteger(r.limitDays) && (r.limitDays as number) >= 1 && (r.limitDays as number) <= 31)));
   rows('tags', r => (r.type === 'symptom' || r.type === 'trigger') && typeof r.label === 'string' && optBool(r.hidden));
@@ -48,6 +51,7 @@ export function readBackup(text: string, now = Date.now()): { data: Data; filled
   rows('doses', r => typeof r.medicineId === 'string' && medIds.has(r.medicineId) && time(r.takenAt)
     && (r.entryId === null || r.entryId === undefined || (typeof r.entryId === 'string' && entryIds.has(r.entryId)))
     && (r.relief === null || r.relief === undefined || ['good', 'partial', 'none'].includes(r.relief as string)));
+  if (bad) throw new Error(`That backup file is damaged: ${bad} ${bad === 1 ? 'part' : 'parts'} of it (entries, medicines, doses, symptoms, triggers or settings) can't be read, so nothing was changed.`);
   // The same date rules as entering by hand (rule 41k): nothing after today. An attack can't start, end or have a dose in
   // the future, and a day can't be rated before it comes. The end of today is the limit, so a slightly fast clock is fine.
   const endOfToday = startOfDay(now) + DAY;

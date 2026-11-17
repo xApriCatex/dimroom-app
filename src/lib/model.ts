@@ -192,6 +192,12 @@ export function parseLimit(typed: string): number | null {
   return v > 0 && v <= 31 ? v : null;
 }
 
+/** What the limit box saves (rule 43p): null (no limit) only when it is empty, the days when `parseLimit` reads them, and
+ *  undefined when it can't: then nothing is saved and the box says why. The box and the save both use this one reader. */
+export function readLimit(typed: string): number | null | undefined {
+  return typed.trim() === '' ? null : parseLimit(typed) ?? undefined;
+}
+
 export function newId(): string {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 }

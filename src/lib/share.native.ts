@@ -3,6 +3,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { File, Paths } from 'expo-file-system';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
+import { AppState } from 'react-native';
 
 // Delete everything can be tapped while a report is still being made (rule 42i). Each wipe bumps this count; a file
 // finished after a wipe is deleted, not shared, so a report of the deleted diary never opens or stays behind.
@@ -52,6 +53,13 @@ function replace(dest: File) {
   noteOwed();
 }
 
+// Rule 43l: checked again just before the share sheet opens. A file finished after a wipe is deleted (rule 42i), and
+// one finished after the person left the app is kept for the next tap but never shown over another app.
+function stillWanted(mine: number, file: File): boolean {
+  if (mine !== wipes) { remove(file); noteOwed(); return false; }
+  return AppState.currentState === 'active';
+}
+
 export async function sharePdf(html: string, name: string) {
   retry();
   const mine = wipes;
@@ -62,15 +70,18 @@ export async function sharePdf(html: string, name: string) {
   const dest = new File(Paths.cache, name);
   replace(dest);
   await made.move(dest);
+  if (!stillWanted(mine, dest)) return;
   await Sharing.shareAsync(dest.uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: 'Share report' });
 }
 
 export async function shareText(text: string, name: string, mimeType: string) {
   retry();
+  const mine = wipes;
   const f = new File(Paths.cache, name);
   replace(f);
   f.create();
   await f.write(text); // a promise from Expo 58 on (rule 43d): share only once written
+  if (!stillWanted(mine, f)) return;
   await Sharing.shareAsync(f.uri, { mimeType, dialogTitle: 'Save or send' });
 }
 

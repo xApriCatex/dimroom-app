@@ -123,7 +123,9 @@ export async function checkAgain() {
 }
 
 export async function buyPlus(sku: string) {
-  if (!iap || state.busy) return;
+  // Rule 43l: checked at the moment of the tap. Never a purchase sheet over another app, for someone who already has
+  // Plus, or for a plan the App Store no longer offers.
+  if (!iap || state.busy || AppState.currentState !== 'active' || state.status === 'plus' || !state.offers.some(o => o.id === sku)) return;
   set({ busy: true, error: null });
   try {
     await iap.requestPurchase({ request: { apple: { sku } }, type: 'subs' });

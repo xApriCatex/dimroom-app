@@ -2,6 +2,7 @@
 // last one over for at least 6 hours, once the diary holds 3 and then 10 headaches. Never mid-attack, never on first
 // launch, never in Dimroom's own words. iOS itself shows it at most 3 times a year and may show nothing.
 import * as StoreReview from 'expo-store-review';
+import { AppState } from 'react-native';
 
 import type { Data } from './model';
 
@@ -34,7 +35,8 @@ export async function askIfCalm(
     await new Promise(r => setTimeout(r, 1500)); // let Today settle first
     const d = get();
     const due = rateDue(d, now());
-    if (!due.length || !stillHere()) return;
+    // Rule 43l: the person may have left the app during the wait; never prompt in the background.
+    if (!due.length || !stillHere() || AppState.currentState !== 'active') return;
     const asked = Array.isArray(d.settings.rateAsked) ? d.settings.rateAsked : [];
     if (!save([...asked, ...due])) return;
     await StoreReview.requestReview();

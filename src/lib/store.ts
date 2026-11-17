@@ -138,6 +138,8 @@ export function retryRead(): boolean {
   toldUnreadable = false;
   seedIfNew();
   lastDeleted = null;
+  repairsToTell = raw.repairs?.() ?? 0; // rule 43n: a load that worked on retry reports its repairs too
+  tellRepairs();
   listeners.forEach(l => l());
   return true;
 }
@@ -146,12 +148,14 @@ AppState.addEventListener?.('change', s => { if (s === 'active' && retryRead()) 
 // Damaged details read back as their defaults are said once a screen is showing, with how many (rule 41g).
 let repairsToTell = unreadable ? 0 : raw.repairs?.() ?? 0;
 export const repairsOnLoad = () => repairsToTell;
+function tellRepairs() {
+  if (!repairsToTell) return;
+  const n = repairsToTell;
+  repairsToTell = 0;
+  setTimeout(() => notify('Some details were repaired', `${n} ${n === 1 ? 'detail' : 'details'} in your diary couldn't be read and ${n === 1 ? 'was' : 'were'} set to the usual value (an empty list, or the usual setting). Everything else is as saved.`), 0);
+}
 function subscribe(l: () => void) {
-  if (repairsToTell) {
-    const n = repairsToTell;
-    repairsToTell = 0;
-    setTimeout(() => notify('Some details were repaired', `${n} ${n === 1 ? 'detail' : 'details'} in your diary couldn't be read and ${n === 1 ? 'was' : 'were'} set to the usual value (an empty list, or the usual setting). Everything else is as saved.`), 0);
-  }
+  tellRepairs();
   listeners.add(l);
   return () => listeners.delete(l);
 }

@@ -27,10 +27,9 @@ export default function Medicines() {
           <NameField saved={m.name} label="Medicine name" taken={taken(m.id)} save={name => saveMedicine({ ...m, name })} />
           <View style={[st.limit, big && st.stacked]}>
             <Muted style={big ? undefined : { flex: 1 }}>Days a month your doctor said (optional)</Muted>
-            <Field style={{ width: 80, textAlign: 'center' }} keyboardType="number-pad" value={m.limitDays ? String(m.limitDays) : ''} placeholder="-"
-              onChangeText={t => saveMedicine({ ...m, limitDays: parseLimit(t) })}
-              accessibilityLabel={`Monthly limit in days for ${m.name}`} />
+            <LimitField saved={m.limitDays} save={limitDays => saveMedicine({ ...m, limitDays })} name={m.name} />
           </View>
+          <LimitError text={typed[m.id]} />
           <SwitchRow label="Show when adding medicine" value={!m.hidden} onChange={v => saveMedicine({ ...m, hidden: !v })}
             hint={m.hidden ? 'Hidden from the list only. Its doses stay in your history, totals, report and export.' : undefined} />
         </Card>
