@@ -217,3 +217,27 @@ describe('Delete everything while the storage file is busy', () => {
     expect(fake().bytes('dimroom.db')).not.toContain('PRIVATE-NOTE-7731');
   });
 });
+
+// Rule 43ak: a restore whose later writes are refused (the entries land, then the disk refuses) must roll back whole:
+// the diary already on the phone stays exactly as it was, record by record (43aj), and the caller is told (false).
+describe.each(['medicine', 'setting'])('a restore refused at the %s write, after the entries went in', table => {
+  test('rolls back whole, and the old diary is untouched', () => {
+    const db = load();
+    db.loadAll();
+    const before = diary();
+    db.replaceAll(before);
+    const raw = fake().raw('dimroom.db');
+    raw.exec(`CREATE TRIGGER robot_block BEFORE INSERT ON ${table} BEGIN SELECT RAISE(FAIL, 'disk full (test)'); END`);
+    raw.close();
+    const next = { ...diary(), entries: [{ ...before.entries[0], id: 'e9', notes: 'restored note' }], doses: [] };
+    expect(() => db.replaceAll(next)).toThrow(/disk full/);
+    const got = load().loadAll();
+    expect(got).toEqual(before);
+    expect(got.entries.map(e => [e.id, e.notes])).toEqual([['e1', NOTE]]);
+    const fix = fake().raw('dimroom.db');
+    fix.exec('DROP TRIGGER robot_block');
+    fix.close();
+    db.replaceAll(next); // once the disk takes writes again the same restore goes through
+    expect(load().loadAll().entries.map(e => [e.id, e.notes])).toEqual([['e9', 'restored note']]);
+  });
+});
