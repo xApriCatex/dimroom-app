@@ -8,7 +8,7 @@ jest.mock('expo-sqlite', () => require('../../../test-support/fake-expo-sqlite')
 type NativeDb = typeof import('../db.native');
 type Fake = {
   dir: string; reset(): void; bytes(name: string): string;
-  raw(file: string): { prepare(sql: string): { get(): Record<string, unknown> }; close(): void };
+  raw(file: string): { exec(sql: string): void; prepare(sql: string): { get(): Record<string, unknown> }; close(): void };
 };
 const fake = (): Fake => require('expo-sqlite').__fake;
 
