@@ -17,6 +17,8 @@ const mockNotify = jest.fn();
 const mockPush = jest.fn();
 let mockPick: () => Promise<string | null> = async () => null;
 const mockPlus = { has: false, now: false };
+const mockSaving = { unsaved: new Set<string>() as ReadonlySet<string> };
+const mockRetry = jest.fn(() => false);
 
 jest.mock('expo-constants', () => ({ expoConfig: { version: '1.0.0' } }));
 jest.mock('expo-router', () => ({ Redirect: () => null, router: { push: (p: string) => mockPush(p), back: () => {} }, useFocusEffect: () => {} }));
@@ -36,6 +38,8 @@ jest.mock('@/lib/store', () => ({
   useNow: () => Date.now(),
   readyToExport: () => true,
   setSetting: (...a: unknown[]) => mockSetSetting(...a),
+  useUnsaved: () => mockSaving.unsaved,
+  retryPending: () => mockRetry(),
 }));
 
 jest.setTimeout(30_000); // the first screen loaded pulls in the whole app
@@ -46,6 +50,7 @@ beforeEach(() => {
   mockStore.now = mockStore.shown;
   mockPlus.has = false;
   mockPlus.now = false;
+  mockSaving.unsaved = new Set();
 });
 
 const attack = { id: 'a', kind: 'attack' as const, startAt: Date.now() - 2 * 3_600_000, endAt: Date.now() - 3_600_000, severity: 3, day: null,
@@ -122,4 +127,36 @@ test("M2: closing the browser's file picker without a file ends the restore, so 
 test('L2: setup does not promise one-tap medicine logging', () => {
   const text = readFileSync(join(__dirname, '../../app/welcome.tsx'), 'utf8');
   expect(text).not.toMatch(/one tap/);
+});
+
+test('re-read #7: a chosen file that cannot be read ends the restore with a message, and the next restore starts', async () => {
+  const { pickText } = jest.requireActual('../../lib/share.ts') as typeof import('../../lib/share');
+  const input: Record<string, unknown> = { click: () => {} };
+  const doc = (globalThis as { document?: unknown }).document;
+  (globalThis as { document?: unknown }).document = { createElement: () => input };
+  try {
+    const picking = pickText();
+    input.files = [{ text: () => Promise.reject(new Error('The file could not be read.')) }];
+    (input.onchange as () => void)();
+    await expect(picking).rejects.toThrow('could not be read');
+  } finally {
+    (globalThis as { document?: unknown }).document = doc;
+  }
+  const { restoreBackup } = require('@/app/settings');
+  mockPick = async () => { throw new Error('The file could not be read.'); };
+  await restoreBackup();
+  expect(mockNotify).toHaveBeenCalledWith("Couldn't restore", 'The file could not be read.');
+  mockPick = async () => null;
+  let asked = false;
+  mockPick = async () => { asked = true; return null; };
+  await restoreBackup(); // not stuck as "already restoring"
+  expect(asked).toBe(true);
+});
+
+test('re-read #1: Today offers to try saving again when changes are waiting', async () => {
+  mockSaving.unsaved = new Set(['entry:a']);
+  const Today = require('@/app/(tabs)/index').default;
+  const r = await render(<Today />);
+  await fireEvent.press(r.getByText('Try saving again'));
+  expect(mockRetry).toHaveBeenCalledTimes(1);
 });

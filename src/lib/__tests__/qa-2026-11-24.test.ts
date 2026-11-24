@@ -53,6 +53,14 @@ describe('backup, report and spreadsheet', () => {
     expect(() => readBackup(file, at(2026, 11, 24))).toThrow(/damaged: 1 part/);
   });
 
+  test('re-read #8 and C2: a blank id, or a symptom with no name, is refused as damage', () => {
+    const file = (over: Partial<Data>) => JSON.stringify({ format: 'dimroom-backup', version: 1, ...diary(over) });
+    const e = { id: '', kind: 'attack', startAt: at(2026, 9, 1, 9), endAt: at(2026, 9, 1, 12), severity: 2, day: null, notes: '', tags: [], createdAt: 0, updatedAt: 0 };
+    expect(() => readBackup(file({ entries: [e as never] }), at(2026, 11, 24))).toThrow(/damaged: 1 part/);
+    const t = { id: 't', type: 'symptom', label: '  ', hidden: false, sort: 0 };
+    expect(() => readBackup(file({ tags: [t as never] }), at(2026, 11, 24))).toThrow(/damaged: 1 part/);
+  });
+
   test('H4: a 20-minute attack is 20 min in the doctor report, never 0 h', () => {
     const e = { id: 'a', kind: 'attack' as const, startAt: at(2026, 11, 10, 9), endAt: at(2026, 11, 10, 9, 20), severity: 2, day: null, notes: '', tags: [], createdAt: 0, updatedAt: 0 };
     const d = diary({ entries: [e] });
@@ -102,6 +110,62 @@ describe('linked rows are saved together (real SQLite)', () => {
     store.undoDelete();
     const after = startStore().getData();
     expect(after.entries.length === 0 ? 'neither' : after.doses.length ? 'both' : 'split').not.toBe('split');
+  });
+
+  test('re-read #1: a change the phone refuses for good does not stop later changes from being saved', () => {
+    const store = startStore();
+    const old = store.startAttack(2, at(2026, 11, 20, 9), at(2026, 11, 20, 12));
+    refuse("CREATE TRIGGER no_del BEFORE DELETE ON entry BEGIN SELECT RAISE(ABORT, 'damaged'); END;");
+    store.removeEntry(old.id); // refused every time
+    const fresh = store.startAttack(3, at(2026, 11, 21, 9), at(2026, 11, 21, 11));
+    store.setSetting('reportNotes', 'for Dr Shah');
+    expect(store.retryPending()).toBe(false); // the delete is still waiting
+    const after = startStore().getData(); // the app closed
+    expect(after.entries.map(x => x.id).sort()).toEqual([old.id, fresh.id].sort());
+    expect(after.settings.reportNotes).toBe('for Dr Shah');
+  });
+
+  test('re-read #1: a new medicine and its first dose are saved together or not at all', () => {
+    const store = startStore();
+    const e = store.startAttack(2, at(2026, 11, 20, 9), at(2026, 11, 20, 12));
+    refuse("CREATE TRIGGER no_dose BEFORE INSERT ON dose BEGIN SELECT RAISE(ABORT, 'full'); END;");
+    store.together(() => { const m = store.saveMedicine({ name: 'Sumatriptan' }); store.addDose(m.id, e.id, at(2026, 11, 20, 10)); });
+    const after = startStore().getData();
+    expect([after.medicines.length, after.doses.length]).toEqual([0, 0]);
+  });
+
+  test("re-read #2: Undo keeps the notes, symptoms and medicine of the rating given since", () => {
+    const store = startStore();
+    const m = store.saveMedicine({ name: 'Ibuprofen' });
+    const t = store.saveTag({ type: 'symptom', label: 'Aura' });
+    store.rateDay('2026-11-20', 1);
+    const first = store.getData().entries[0];
+    store.updateEntry(first.id, { notes: 'woke with it' });
+    store.removeEntry(first.id);
+    store.rateDay('2026-11-20', 3);
+    const second = store.getData().entries.find(e => e.kind === 'day')!;
+    store.updateEntry(second.id, { notes: 'worse after lunch', tags: [t.id] });
+    store.addDose(m.id, second.id, at(2026, 11, 20, 13));
+    store.undoDelete();
+    for (const d of [store.getData(), startStore().getData()]) {
+      const days = d.entries.filter(e => e.day === '2026-11-20');
+      expect(days.map(e => e.id)).toEqual([first.id]);
+      expect(days[0].notes).toBe('woke with it\n\nworse after lunch');
+      expect(days[0].tags).toEqual([t.id]);
+      expect(d.doses.map(x => x.entryId)).toEqual([first.id]);
+    }
+  });
+
+  test('re-read #2: Undo of a running headache, with another started since, never leaves two running', () => {
+    jest.setSystemTime(at(2026, 11, 20, 12));
+    const store = startStore();
+    const a = store.startAttack(2, at(2026, 11, 20, 9));
+    store.removeEntry(a.id); // deleted at 12:00 while still going
+    const b2 = store.startAttack(3, at(2026, 11, 20, 11));
+    store.undoDelete();
+    const d = store.getData();
+    expect(d.entries.filter(e => e.endAt === null).map(e => e.id)).toEqual([b2.id]);
+    expect(d.entries.find(e => e.id === a.id)?.endAt).toBe(at(2026, 11, 20, 11)); // ended when the new one began
   });
 
   test('H1: Undo of a deleted rating after rating the day again leaves one rating, with the medicine on it', () => {
@@ -179,10 +243,10 @@ describe('Dimroom Plus', () => {
     expect(cold.peek().status).toBe('free');
   });
 
-  test("H7: Restore acts on its own answer, even when a newer check is still out", async () => {
+  test("H7: Restore acts on a real answer, never on what an older check left behind", async () => {
     const answers: ((v: object[]) => void)[] = [];
     const subs = jest.fn(() => new Promise<object[]>(r => answers.push(r)));
-    const { plus } = loadPlus({ getActiveSubscriptions: subs });
+    const { plus, peek } = loadPlus({ getActiveSubscriptions: subs });
     const starting = plus.startPlus();
     while (answers.length < 1) await tick();
     answers[0]([]);
@@ -191,8 +255,46 @@ describe('Dimroom Plus', () => {
     while (answers.length < 2) await tick();
     void plus.refreshPlus(); // coming back to the app, while Restore's own check is out
     answers[1]([{ productId: YEAR, isActive: true }]); // Restore's check: Plus
-    await expect(restoring).resolves.toBe('plus');
     answers[2]([{ productId: YEAR, isActive: true }]);
+    await expect(restoring).resolves.toBe('plus');
+    expect(peek().status).toBe('plus');
+  });
+
+  test('re-read #4: Restore never says "Plus is on" while the newest check, and the screen, say not subscribed', async () => {
+    const answers: ((v: object[]) => void)[] = [];
+    const subs = jest.fn(() => new Promise<object[]>(r => answers.push(r)));
+    const { plus, peek } = loadPlus({ getActiveSubscriptions: subs });
+    const starting = plus.startPlus();
+    while (answers.length < 1) await tick();
+    answers[0]([]);
+    await starting;
+    const restoring = plus.restorePlus();
+    while (answers.length < 2) await tick();
+    void plus.refreshPlus();
+    answers[1]([{ productId: YEAR, isActive: true }]); // Restore's own, older check
+    answers[2]([]); // the newest: not subscribed (a refund)
+    await expect(restoring).resolves.toBe('none');
+    expect(peek().status).toBe('free');
+  });
+
+  test('re-read #3: a check that fails after the paid period ended does not keep Plus on', async () => {
+    const subs = jest.fn(async () => [{ productId: MONTH, isActive: true, expirationDateIOS: Date.now() + DAY }] as object[]);
+    const { plus, peek } = loadPlus({ getActiveSubscriptions: subs });
+    await plus.startPlus();
+    expect(peek().status).toBe('plus');
+    jest.setSystemTime(Date.now() + 2 * DAY); // the app left open past the end of the month, with no signal
+    subs.mockImplementation(async () => { throw new Error('offline'); });
+    await plus.refreshPlus();
+    expect(peek()).toMatchObject({ status: 'free', has: false, checkError: expect.any(String) });
+  });
+
+  test('re-read #6: prices arriving later do not wipe the message that a purchase failed', async () => {
+    const { plus, kit, peek } = loadPlus({});
+    await plus.startPlus();
+    kit.requestPurchase.mockImplementation(async () => { throw Object.assign(new Error('sheet'), { code: 'unknown' }); });
+    await plus.buyPlus(YEAR);
+    await plus.loadOffers(); // the paywall came back into view
+    expect(peek().error).toMatch(/couldn't start the purchase/);
   });
 
   test('H8: prices are fetched again on return; a withdrawn plan is no longer offered or bought', async () => {
