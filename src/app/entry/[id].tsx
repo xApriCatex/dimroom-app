@@ -7,11 +7,19 @@ import { confirm } from '@/components/confirm';
 import { fmtDay } from '@/components/entry-row';
 import { TimeField } from '@/components/time-field';
 import { Body, Button, Card, Chip, Chips, Field, H2, HEADING_MAX, Muted, NotFound, Screen } from '@/components/ui';
-import { dateKey, duration, entryDayMs, noonOf, ongoing, RELIEF_NAME, type Relief } from '@/lib/model';
+import { dateKey, duration, entryDayMs, noonOf, ongoing, RELIEF_NAME, type Entry, type Relief } from '@/lib/model';
 import {
   addDose, endAttack, removeDose, removeEntry, saveMedicine, toggleTag, updateDose, updateEntry, useData, useNow,
 } from '@/lib/store';
 import { C, F, SEV, SEV_NAME, SEV_TEXT } from '@/theme';
+
+/** A dose added now goes on the entry's own day: now for a running attack or today's rating, else the attack's start
+ *  or the rated day (adding to last Tuesday's rating must not count a medicine day today). Worked out at the tap, not
+ *  when the screen last drew (QA C1 class): a dose added just after midnight is not put on yesterday's noon. */
+function doseTime(e: Entry, at = Date.now()) {
+  if (e.kind !== 'attack') return e.day === dateKey(at) ? at : noonOf(e.day ?? dateKey(e.startAt));
+  return e.endAt === null ? at : e.startAt;
+}
 
 export default function EntryScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -27,11 +35,6 @@ export default function EntryScreen() {
   const doses = d.doses.filter(x => x.entryId === e.id).sort((a, b) => a.takenAt - b.takenAt);
   const meds = d.medicines.filter(m => !m.hidden);
   const tagsOf = (type: 'symptom' | 'trigger') => d.tags.filter(t => t.type === type && (!t.hidden || e.tags.includes(t.id)));
-  // A dose added now goes on the entry's own day: now for a running attack or today's rating, else the attack's start
-  // or the rated day (adding to last Tuesday's rating must not count a medicine day today).
-  // Worked out at the tap, not when the screen last drew (QA C1 class): a dose added just after midnight is not put on
-  // yesterday's noon.
-  const doseTime = (at: number) => (!isAttack ? (e.day === dateKey(at) ? at : noonOf(e.day ?? dateKey(e.startAt))) : e.endAt === null ? at : e.startAt);
   // Only one attack can be running: reopening an old one while another runs would hide it from Today and count every day since.
   const otherRunning = ongoing(d.entries.filter(x => x.id !== e.id));
 
@@ -46,7 +49,7 @@ export default function EntryScreen() {
     const name = newMed.trim();
     if (!name) return;
     const m = saveMedicine({ name });
-    addDose(m.id, e.id, doseTime(Date.now()));
+    addDose(m.id, e.id, doseTime(e));
     setNewMed('');
     setAdding(false);
   };
@@ -114,7 +117,7 @@ export default function EntryScreen() {
         <Card>
           {meds.length > 0 && (
             <Chips>
-              {meds.map(m => <Chip key={m.id} label={m.name} on={false} onPress={() => { addDose(m.id, e.id, doseTime(Date.now())); setAdding(false); }} />)}
+              {meds.map(m => <Chip key={m.id} label={m.name} on={false} onPress={() => { addDose(m.id, e.id, doseTime(e)); setAdding(false); }} />)}
             </Chips>
           )}
           <Field placeholder={meds.length ? 'Or a new medicine' : 'Medicine name, e.g. Ibuprofen'} value={newMed} onChangeText={setNewMed}
