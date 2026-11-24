@@ -166,6 +166,8 @@ describe('Dimroom Plus', () => {
     expect(later.peek()).toMatchObject({ status: 'free', has: false });
   });
 
+  // A guard on the H6 fix itself (old code kept nothing, so it passed there): keeping Plus must never outlive a
+  // "not subscribed" from Apple.
   test('H6: a conclusive "not subscribed" clears what was kept', async () => {
     const subs = jest.fn(async () => [{ productId: YEAR, isActive: true, expirationDateIOS: Date.now() + 30 * DAY }] as object[]);
     const a = loadPlus({ getActiveSubscriptions: subs });

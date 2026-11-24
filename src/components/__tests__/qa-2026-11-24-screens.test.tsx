@@ -38,6 +38,8 @@ jest.mock('@/lib/store', () => ({
   setSetting: (...a: unknown[]) => mockSetSetting(...a),
 }));
 
+jest.setTimeout(30_000); // the first screen loaded pulls in the whole app
+
 beforeEach(() => {
   jest.clearAllMocks();
   mockStore.shown = { entries: [], medicines: [], doses: [], tags: [], settings };
