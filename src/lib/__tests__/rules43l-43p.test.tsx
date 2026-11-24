@@ -91,7 +91,7 @@ describe('43n: damaged backups and repaired reads are counted', () => {
     jest.isolateModules(() => {
       jest.doMock('../db', () => ({
         loadAll: () => { if (fails) throw new Error('busy'); return diary([]); },
-        repairs: () => 2, put: () => {}, del: () => {}, putSetting: () => {}, replaceAll: () => {},
+        repairs: () => 2, put: () => {}, del: () => {}, putSetting: () => {}, batch: () => {}, replaceAll: () => {},
       }));
       jest.doMock('@/components/confirm', () => ({ notify, confirm: jest.fn() }));
       jest.spyOn(require('react-native').AppState, 'addEventListener').mockImplementation((() => ({ remove() {} })) as never);

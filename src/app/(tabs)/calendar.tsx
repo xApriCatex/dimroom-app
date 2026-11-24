@@ -92,7 +92,7 @@ export default function Calendar() {
         : <Muted>Nothing logged on this day.</Muted>}
       {canLog && (
         <Button label="Add a headache on this day" kind="quiet" onPress={() => {
-          openEntry(startAttack(2, ...pastAttackTimes(picked, now)).id);
+          openEntry(startAttack(2, ...pastAttackTimes(picked, Date.now())).id); // the time at the tap (QA C1 class)
         }} />
       )}
     </Screen>

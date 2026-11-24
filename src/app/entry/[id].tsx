@@ -29,7 +29,9 @@ export default function EntryScreen() {
   const tagsOf = (type: 'symptom' | 'trigger') => d.tags.filter(t => t.type === type && (!t.hidden || e.tags.includes(t.id)));
   // A dose added now goes on the entry's own day: now for a running attack or today's rating, else the attack's start
   // or the rated day (adding to last Tuesday's rating must not count a medicine day today).
-  const doseTime = !isAttack ? (e.day === dateKey(now) ? now : noonOf(e.day ?? dateKey(e.startAt))) : e.endAt === null ? now : e.startAt;
+  // Worked out at the tap, not when the screen last drew (QA C1 class): a dose added just after midnight is not put on
+  // yesterday's noon.
+  const doseTime = (at = Date.now()) => (!isAttack ? (e.day === dateKey(at) ? at : noonOf(e.day ?? dateKey(e.startAt))) : e.endAt === null ? at : e.startAt);
   // Only one attack can be running: reopening an old one while another runs would hide it from Today and count every day since.
   const otherRunning = ongoing(d.entries.filter(x => x.id !== e.id));
 
@@ -44,7 +46,7 @@ export default function EntryScreen() {
     const name = newMed.trim();
     if (!name) return;
     const m = saveMedicine({ name });
-    addDose(m.id, e.id, doseTime);
+    addDose(m.id, e.id, doseTime());
     setNewMed('');
     setAdding(false);
   };
@@ -112,7 +114,7 @@ export default function EntryScreen() {
         <Card>
           {meds.length > 0 && (
             <Chips>
-              {meds.map(m => <Chip key={m.id} label={m.name} on={false} onPress={() => { addDose(m.id, e.id, doseTime); setAdding(false); }} />)}
+              {meds.map(m => <Chip key={m.id} label={m.name} on={false} onPress={() => { addDose(m.id, e.id, doseTime()); setAdding(false); }} />)}
             </Chips>
           )}
           <Field placeholder={meds.length ? 'Or a new medicine' : 'Medicine name, e.g. Ibuprofen'} value={newMed} onChangeText={setNewMed}

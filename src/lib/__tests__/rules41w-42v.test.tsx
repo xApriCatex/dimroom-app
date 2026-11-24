@@ -18,7 +18,7 @@ import { INVISIBLE } from './scan-jsx';
 
 jest.mock('../db', () => ({
   loadAll: () => ({ entries: [], medicines: [], doses: [], tags: [], settings: { onboarded: true, dailyMode: true, haptics: false, reportNotes: '', reportMonths: 3 } }),
-  put: () => {}, del: () => {}, putSetting: () => {}, replaceAll: () => {}, repairs: () => 0,
+  put: () => {}, del: () => {}, putSetting: () => {}, batch: () => {}, replaceAll: () => {}, repairs: () => 0,
 }));
 jest.mock('@react-native-community/datetimepicker', () => 'DateTimePicker');
 jest.mock('expo-router', () => ({ Redirect: () => null, router: { push: () => {}, back: () => {} }, useFocusEffect: () => {} }));

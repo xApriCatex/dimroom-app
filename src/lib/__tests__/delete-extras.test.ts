@@ -4,6 +4,7 @@
 // whole, in memory and in the phone's storage, and takes only its own doses; Delete everything leaves no attack, day,
 // dose, medicine or own symptom anywhere, and no Undo that could bring one back.
 import type { Data } from '../model';
+import type { WriteOp } from '../tables';
 
 type Store = typeof import('../store');
 
@@ -13,7 +14,8 @@ function start() {
     loadAll: (): Data => ({ entries: [], medicines: [], doses: [], tags: [], settings: { onboarded: true, dailyMode: false, haptics: true, reportNotes: '', reportMonths: 3 } }),
     put: (t: string, o: { id: string }) => void rows[t].set(o.id, o),
     del: (t: string, id: string) => void rows[t].delete(id),
-    putSetting: () => {},
+    putSetting: (_k: string, _v: unknown) => {},
+    batch: (ops: WriteOp[]) => ops.forEach(op => (op.kind === 'put' ? db.put(op.t, op.obj) : op.kind === 'del' ? db.del(op.t, op.id) : db.putSetting(op.key, op.value))),
     replaceAll: (next: Data) => {
       Object.values(rows).forEach(m => m.clear());
       next.entries.forEach(o => rows.entry.set(o.id, o));

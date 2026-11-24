@@ -2,6 +2,7 @@
 // The diary store and Dimroom Plus on the phone, with the phone's storage and the App Store stood in by fakes.
 // Each "fix:" test fails on the code before the persona testing of 7 Nov 2026.
 import type { Data } from '../model';
+import type { WriteOp } from '../tables';
 
 type Store = typeof import('../store');
 type Plus = typeof import('../plus.native');
@@ -17,8 +18,10 @@ function loadStore(opts: { failWrites?: boolean; loadThrows?: boolean; repairs?:
     }),
     put: jest.fn((t: string, o: { id: string }) => { if (opts.failWrites) throw new Error('database or disk is full'); rows[t].set(o.id, o); }),
     del: jest.fn((t: string, id: string) => { if (opts.failWrites) throw new Error('full'); rows[t].delete(id); }),
-    putSetting: jest.fn(() => { if (opts.failWrites) throw new Error('full'); }),
+    putSetting: jest.fn((_k: string, _v: unknown) => { if (opts.failWrites) throw new Error('full'); }),
     replaceAll: jest.fn(() => { if (opts.failWrites) throw new Error('full'); }),
+    // One write for several changes, all or none, like SQLite's transaction.
+    batch: jest.fn((ops: WriteOp[]) => { if (opts.failWrites) throw new Error('full'); ops.forEach(op => (op.kind === 'put' ? db.put(op.t, op.obj) : op.kind === 'del' ? db.del(op.t, op.id) : db.putSetting(op.key, op.value))); }),
     repairs: jest.fn(() => opts.repairs ?? 0),
   };
   let store!: Store;
@@ -302,7 +305,7 @@ describe('checklist pass', () => {
     let rntl!: typeof import('@testing-library/react-native/pure');
     jest.isolateModules(() => {
       jest.doMock('react', () => jest.requireActual('react')); // undo loadPlus's snapshot-only stand-in: this test needs real re-renders
-      jest.doMock('../db', () => ({ loadAll: () => ({ entries: [], medicines: [], doses: [], tags: [], settings: {} }), put: jest.fn(), del: jest.fn(), putSetting: jest.fn(), replaceAll: jest.fn() }));
+      jest.doMock('../db', () => ({ loadAll: () => ({ entries: [], medicines: [], doses: [], tags: [], settings: {} }), put: jest.fn(), del: jest.fn(), putSetting: jest.fn(), batch: jest.fn(), replaceAll: jest.fn() }));
       jest.doMock('@/components/confirm', () => ({ notify: jest.fn(), confirm: jest.fn() }));
       const rn = require('react-native');
       jest.spyOn(rn.AppState, 'addEventListener').mockImplementation(((_: string, h: (s: string) => void) => { handlers.push(h); return { remove() {} }; }) as never);
@@ -323,7 +326,7 @@ describe('checklist pass', () => {
     let rntl!: typeof import('@testing-library/react-native/pure');
     jest.isolateModules(() => {
       jest.doMock('react', () => jest.requireActual('react')); // undo loadPlus's snapshot-only stand-in: this test needs real re-renders
-      jest.doMock('../db', () => ({ loadAll: () => ({ entries: [], medicines: [], doses: [], tags: [], settings: {} }), put: jest.fn(), del: jest.fn(), putSetting: jest.fn(), replaceAll: jest.fn() }));
+      jest.doMock('../db', () => ({ loadAll: () => ({ entries: [], medicines: [], doses: [], tags: [], settings: {} }), put: jest.fn(), del: jest.fn(), putSetting: jest.fn(), batch: jest.fn(), replaceAll: jest.fn() }));
       jest.doMock('@/components/confirm', () => ({ notify: jest.fn(), confirm: jest.fn() }));
       store = require('../store');
       rntl = require('@testing-library/react-native/pure');
@@ -469,7 +472,7 @@ describe('rules 41e-41g', () => {
     let rntl!: typeof import('@testing-library/react-native/pure');
     jest.isolateModules(() => {
       jest.doMock('react', () => jest.requireActual('react'));
-      jest.doMock('../db', () => ({ loadAll: () => EMPTY(), repairs: () => 3, put: jest.fn(), del: jest.fn(), putSetting: jest.fn(), replaceAll: jest.fn() }));
+      jest.doMock('../db', () => ({ loadAll: () => EMPTY(), repairs: () => 3, put: jest.fn(), del: jest.fn(), putSetting: jest.fn(), batch: jest.fn(), replaceAll: jest.fn() }));
       jest.doMock('@/components/confirm', () => ({ notify, confirm: jest.fn() }));
       store = require('../store');
       rntl = require('@testing-library/react-native/pure');

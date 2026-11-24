@@ -6,7 +6,7 @@ import { fireEvent, render } from '@testing-library/react-native';
 jest.mock('../db', () => ({
   loadAll: () => ({ entries: [], medicines: [{ id: 'm', name: 'Ibuprofen', limitDays: 10, hidden: false, sort: 0 }], doses: [], tags: [],
     settings: { onboarded: true, dailyMode: false, haptics: false, reportNotes: '', reportMonths: 3 } }),
-  put: () => {}, del: () => {}, putSetting: () => {}, replaceAll: () => {}, repairs: () => 0,
+  put: () => {}, del: () => {}, putSetting: () => {}, batch: () => {}, replaceAll: () => {}, repairs: () => 0,
 }));
 jest.mock('expo-router', () => ({ Redirect: () => null, router: { push: () => {}, back: () => {} }, useFocusEffect: () => {} }));
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);

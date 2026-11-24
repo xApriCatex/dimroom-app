@@ -8,6 +8,7 @@ jest.mock('../db', () => ({
   loadAll: () => ({ entries: [], medicines: [], doses: [], tags: [], settings: { onboarded: true, dailyMode: false, haptics: false, reportNotes: '', reportMonths: 3 } }),
   put: () => { if (mockFailWrites) throw new Error('database or disk is full'); },
   del: () => { if (mockFailWrites) throw new Error('full'); },
+  batch: () => { if (mockFailWrites) throw new Error('full'); },
   putSetting: () => {}, replaceAll: () => {}, repairs: () => 0,
 }));
 jest.mock('expo-router', () => ({ Redirect: () => null, router: { push: () => {}, back: () => {} }, useFocusEffect: () => {} }));

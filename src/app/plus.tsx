@@ -1,5 +1,6 @@
 // Dimroom Plus: what it adds, the two plans with Apple's prices, restore, and the small print Apple asks for.
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
 
 import { notify } from '@/components/confirm';
@@ -18,6 +19,8 @@ const FEATURES: [string, string][] = [
 
 export default function Plus() {
   const p = usePlus();
+  // QA H8: prices are asked for again each time this screen opens, so a changed or withdrawn plan is not shown.
+  useFocusEffect(useCallback(() => { void loadOffers(); }, []));
 
   const restore = async () => {
     const r = await restorePlus();
