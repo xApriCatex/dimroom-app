@@ -9,7 +9,7 @@ import { Body, Button, Card, Chip, Chips, H2, HEADING_MAX, Muted, Screen, Stats 
 import { dailyRating, dateKey, duration, medicineDays, monthSummary, ongoing } from '@/lib/model';
 import { usePlus } from '@/lib/plus';
 import { askIfCalm, rateDue } from '@/lib/rate';
-import { endAttack, getData, isSaved, rateToday, setSetting, undoDelete, updateEntry, useData, useNow, useRecentlyDeleted, useSavingIsOff, useUnsaved } from '@/lib/store';
+import { endAttack, getData, isSaved, rateToday, retryPending, setSetting, undoDelete, updateEntry, useData, useNow, useRecentlyDeleted, useSavingIsOff, useUnsaved } from '@/lib/store';
 import { C, F, SEV, SEV_NAME, SEV_TEXT } from '@/theme';
 
 const headFmt = new Intl.DateTimeFormat(undefined, { calendar: 'gregory', weekday: 'long', day: 'numeric', month: 'long' });
@@ -100,6 +100,8 @@ export default function Today() {
           <Muted style={{ color: C.text }} accessibilityRole="alert" accessibilityLiveRegion="polite">
             {unsaved.size === 1 ? '1 change is' : `${unsaved.size} changes are`} not saved yet: this phone's storage refused it. Dimroom keeps trying. Freeing some space on the phone helps.
           </Muted>
+          {/* Re-read #1: a way to try now, after freeing space, instead of waiting for the next half-minute try. */}
+          <Button label="Try saving again" kind="quiet" onPress={() => { retryPending(); }} />
         </Card>
       )}
 

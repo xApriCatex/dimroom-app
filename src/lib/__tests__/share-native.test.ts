@@ -11,6 +11,7 @@ let mockListFails = false;
 let mockWrite: () => unknown = () => undefined;
 const mockNoteAtDelete: boolean[] = []; // for each cache file deleted: was the clean-up already noted on disk?
 const mockShareAsync = jest.fn(async (_uri: string) => {});
+const yes = () => true;
 
 jest.mock('expo-print', () => ({
   printToFileAsync: () => new Promise<{ uri: string }>(res => {
@@ -67,7 +68,7 @@ beforeEach(() => {
 });
 
 test('a report finished after Delete everything is deleted and never shared', async () => {
-  const making = share.sharePdf('<p>diary</p>', 'Dimroom report.pdf');
+  const making = share.sharePdf('<p>diary</p>', 'Dimroom report.pdf', yes);
   share.clearFiles(); // Delete everything, while the PDF is still being made
   mockPrints[0]();
   await making;
@@ -76,7 +77,7 @@ test('a report finished after Delete everything is deleted and never shared', as
 });
 
 test('a report with no wipe in between is shared as usual', async () => {
-  const making = share.sharePdf('<p>diary</p>', 'Dimroom report.pdf');
+  const making = share.sharePdf('<p>diary</p>', 'Dimroom report.pdf', yes);
   mockPrints[0]();
   await making;
   expect(mockShareAsync).toHaveBeenCalledTimes(1);
@@ -84,9 +85,9 @@ test('a report with no wipe in between is shared as usual', async () => {
 });
 
 test('an old report finishing after the wipe does not delete the new report made since', async () => {
-  const old = share.sharePdf('<p>old diary</p>', 'Dimroom report.pdf');
+  const old = share.sharePdf('<p>old diary</p>', 'Dimroom report.pdf', yes);
   share.clearFiles();
-  const fresh = share.sharePdf('<p>new diary</p>', 'Dimroom report.pdf');
+  const fresh = share.sharePdf('<p>new diary</p>', 'Dimroom report.pdf', yes);
   mockPrints[1]();
   await fresh;
   expect(mockShareAsync).toHaveBeenCalledWith('cache/Dimroom report.pdf');
@@ -97,7 +98,7 @@ test('an old report finishing after the wipe does not delete the new report made
 });
 
 test('a report the system still had open when Delete everything ran is deleted on the next try', async () => {
-  const making = share.sharePdf('<p>diary</p>', 'Dimroom report.pdf');
+  const making = share.sharePdf('<p>diary</p>', 'Dimroom report.pdf', yes);
   mockPrints[0]();
   await making;
   mockLocked.add('cache/Dimroom report.pdf');
@@ -109,7 +110,7 @@ test('a report the system still had open when Delete everything ran is deleted o
 });
 
 test('a cache that could not be listed during Delete everything is cleared on the next try', async () => {
-  const making = share.sharePdf('<p>diary</p>', 'Dimroom report.pdf');
+  const making = share.sharePdf('<p>diary</p>', 'Dimroom report.pdf', yes);
   mockPrints[0]();
   await making;
   mockListFails = true;
@@ -130,12 +131,12 @@ test('a folder the system still had open during Delete everything is deleted on 
 });
 
 test('a report owed a deletion, then replaced by a new report at the same name, is not deleted later', async () => {
-  const first = share.sharePdf('<p>old diary</p>', 'Dimroom report.pdf');
+  const first = share.sharePdf('<p>old diary</p>', 'Dimroom report.pdf', yes);
   mockPrints[0]();
   await first;
   mockLocked.add('cache/Dimroom report.pdf');
   share.clearFiles(); // could not go: still open
-  const fresh = share.sharePdf('<p>new diary</p>', 'Dimroom report.pdf'); // still open as this one starts
+  const fresh = share.sharePdf('<p>new diary</p>', 'Dimroom report.pdf', yes); // still open as this one starts
   mockLocked.clear();
   mockPrints[1]();
   await fresh;
@@ -179,7 +180,7 @@ test('an old report still stuck does not make every later share wipe the exports
 // Rule 43l (Codex read 2026-11-17): the share sheet is checked again at the moment it would open.
 test('a report or export finished after the person left the app is not shown over another app', async () => {
   const replaced = jest.replaceProperty(mockRn.AppState, 'currentState', 'background');
-  const making = share.sharePdf('<p>diary</p>', 'Dimroom report.pdf');
+  const making = share.sharePdf('<p>diary</p>', 'Dimroom report.pdf', yes);
   mockPrints[0]();
   await making;
   await share.shareText('a,b', 'diary.csv', 'text/csv');
@@ -207,6 +208,18 @@ test('QA H9: a report that needs Plus is not shared, and not kept, if Plus ended
   plus = false; // the subscription check came back "not subscribed" while the PDF was being made
   mockPrints[0]();
   await making;
+  expect(mockShareAsync).not.toHaveBeenCalled();
+  expect([...mockDisk]).toEqual([]);
+});
+
+test('re-read #5: Plus ended while printing and the person has left the app: the report is deleted, not kept', async () => {
+  let plus = true;
+  const making = share.sharePdf('<p>diary</p>', 'Dimroom report.pdf', () => plus);
+  const replaced = jest.replaceProperty(mockRn.AppState, 'currentState', 'background');
+  plus = false;
+  mockPrints[0]();
+  await making;
+  replaced.restore();
   expect(mockShareAsync).not.toHaveBeenCalled();
   expect([...mockDisk]).toEqual([]);
 });

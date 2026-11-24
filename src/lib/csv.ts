@@ -37,7 +37,7 @@ export function toCsv(d: Data): string {
   const entries = new Map(d.entries.map(e => [e.id, e]));
   const names = new Map(d.medicines.map(m => [m.id, m.name]));
   for (const x of [...d.doses].sort((a, b) => a.takenAt - b.takenAt)) {
-    const owner = x.entryId ? entries.get(x.entryId) : undefined;
+    const owner = x.entryId === null ? undefined : entries.get(x.entryId);
     lines.push([names.get(x.medicineId) ?? '', iso(x.takenAt), x.relief ? RELIEF_NAME[x.relief] : '',
       owner?.kind === 'attack' ? iso(owner.startAt) : '', owner?.kind === 'day' ? owner.day : ''].map(cell).join(','));
   }

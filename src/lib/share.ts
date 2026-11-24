@@ -1,5 +1,5 @@
 // Browser preview versions: the report opens in a print window, files download.
-export async function sharePdf(html: string, _name: string, _allowed: () => boolean = () => true) {
+export async function sharePdf(html: string, _name: string, _allowed: () => boolean) {
   const w = window.open('', '_blank');
   if (!w) return;
   w.document.write(html);
@@ -21,11 +21,12 @@ export function clearFiles() { /* the browser keeps no copies */ }
 export function finishCleanup() {}
 
 export async function pickText(): Promise<string | null> {
-  return new Promise(resolve => {
+  return new Promise((resolve, reject) => {
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = 'application/json,.json';
-    input.onchange = async () => resolve(input.files?.[0] ? await input.files[0].text() : null);
+    // Re-read #7: a file that can't be read ends the restore with an error, so the next restore can start.
+    input.onchange = () => { const f = input.files?.[0]; if (!f) resolve(null); else f.text().then(resolve, reject); };
     // QA M2: closing the picker without a file is a cancel, so the restore that is waiting on it ends.
     input.oncancel = () => resolve(null);
     input.click();

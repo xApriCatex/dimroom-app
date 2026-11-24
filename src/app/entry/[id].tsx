@@ -9,7 +9,7 @@ import { TimeField } from '@/components/time-field';
 import { Body, Button, Card, Chip, Chips, Field, H2, HEADING_MAX, Muted, NotFound, Screen } from '@/components/ui';
 import { dateKey, duration, entryDayMs, noonOf, ongoing, RELIEF_NAME, type Entry, type Relief } from '@/lib/model';
 import {
-  addDose, endAttack, removeDose, removeEntry, saveMedicine, toggleTag, updateDose, updateEntry, useData, useNow,
+  addDose, endAttack, removeDose, removeEntry, saveMedicine, together, toggleTag, updateDose, updateEntry, useData, useNow,
 } from '@/lib/store';
 import { C, F, SEV, SEV_NAME, SEV_TEXT } from '@/theme';
 
@@ -48,8 +48,8 @@ export default function EntryScreen() {
   const addNewMedicine = () => {
     const name = newMed.trim();
     if (!name) return;
-    const m = saveMedicine({ name });
-    addDose(m.id, e.id, doseTime(e));
+    // One group: the new medicine and its first dose are saved together or not at all (re-read #1).
+    together(() => { const m = saveMedicine({ name }); addDose(m.id, e.id, doseTime(e)); });
     setNewMed('');
     setAdding(false);
   };

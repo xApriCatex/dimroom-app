@@ -6,7 +6,7 @@ import { notify } from '@/components/confirm';
 
 import * as raw from './db';
 import {
-  type Data, dateKey, DEFAULT_SETTINGS, type Dose, type Entry, FIRST_DAY, type Medicine, newId, noonOf, notBeforeEarliest, type Relief, SEED_SYMPTOMS, SEED_TRIGGERS,
+  type Data, dateKey, DEFAULT_SETTINGS, type Dose, type Entry, FIRST_DAY, type Medicine, newId, noonOf, notBeforeEarliest, ongoing, type Relief, SEED_SYMPTOMS, SEED_TRIGGERS,
   type Settings, type Tag,
 } from './model';
 import type { WriteOp } from './tables';
@@ -14,19 +14,31 @@ import type { WriteOp } from './tables';
 // Every write goes through here. A write the phone's storage refuses (full, damaged) is kept as pending and tried
 // again: before the next change, when the app comes back, and every half minute while any are left. The screen shows
 // what is not saved yet, and the user is told once, in plain words, instead of the app crashing or saying "saved".
-// QA C3: every pending write goes to storage as ONE all-or-nothing batch, so linked changes (an attack and its doses,
-// an Undo) are never half saved: a refused write, or the app closing before the retry, leaves storage as it was.
-const pending = new Map<string, WriteOp>(); // one per row: the latest change to it wins
+// QA C3: linked changes (an attack and its doses, an Undo) are one group, and a group goes to storage all or nothing,
+// so it is never half saved: a refused write, or the app closing before the retry, leaves storage as it was.
+// Re-read #1: one group storage refuses for good must not hold up the others. Everything pending is tried as one batch
+// first (the quick path); if that is refused, each group is tried on its own, in order, and only the refused ones stay.
+// Two groups that touch the same row become one group, so a group is never saved without a row it changed.
+const pending = new Map<string, { op: WriteOp; g: number }>(); // one per row: the latest change to it wins
 let unsaved: ReadonlySet<string> = new Set();
 let warned = false;
 let retryTimer: ReturnType<typeof setInterval> | null = null;
 let grouping = 0;
+let groupNo = 0;
+let current = 0; // the group the writes being made now belong to
 
-/** Tries every pending write, together. Returns whether all of them are now saved. */
+/** Tries every pending write. Returns whether all of them are now saved. */
 function flush(): boolean {
   let ok = true;
   if (pending.size) {
-    try { raw.batch([...pending.values()]); pending.clear(); } catch { ok = false; }
+    try { raw.batch([...pending.values()].map(p => p.op)); pending.clear(); } catch { ok = false; }
+  }
+  if (!ok) {
+    for (const g of new Set([...pending.values()].map(p => p.g))) {
+      const keys = [...pending].filter(([, p]) => p.g === g).map(([k]) => k);
+      try { raw.batch(keys.map(k => pending.get(k)!.op)); keys.forEach(k => pending.delete(k)); } catch { /* stays pending */ }
+    }
+    ok = !pending.size;
   }
   if (ok) warned = false;
   else if (!warned) {
@@ -61,12 +73,17 @@ function locked(): boolean {
 }
 function write(key: string, op: WriteOp) {
   if (locked()) return;
+  const g = grouping ? current : ++groupNo;
+  const old = pending.get(key)?.g;
+  if (old !== undefined && old !== g) pending.forEach(p => { if (p.g === old) p.g = g; });
   pending.delete(key);
-  pending.set(key, op);
+  pending.set(key, { op, g });
   if (!grouping) flush();
 }
-/** Changes that belong together (an entry and its doses) are queued first and saved in one batch. */
-function together(changes: () => void) {
+/** Changes that belong together (an entry and its doses, a new medicine and its first dose) are one group, saved all or
+ *  nothing. */
+export function together(changes: () => void) {
+  if (!grouping) current = ++groupNo;
   grouping++;
   try { changes(); } finally { grouping--; }
   if (!grouping && !unreadable) flush();
@@ -263,23 +280,30 @@ export function useRecentlyDeleted(now: number, withinMs = 8000) {
 
 export function undoDelete() {
   if (!lastDeleted) return;
-  const { entry, doses } = lastDeleted;
+  const { entry: deleted, doses, at } = lastDeleted;
   lastDeleted = null;
-  // QA H1: one rating per day. A rating given for that day since the delete is replaced by the one brought back, and any
-  // medicine logged on it moves across, so the day never ends up with two ratings.
-  const clash = entry.kind === 'day' ? data.entries.find(e => e.kind === 'day' && e.day === entry.day && e.id !== entry.id) : undefined;
-  const moved = clash ? data.doses.filter(d => d.entryId === clash.id).map(d => ({ ...d, entryId: entry.id })) : [];
+  // QA H1: one rating per day. Every rating given for that day since the delete is merged into the one brought back: its
+  // medicines move across, and its notes and symptoms are added (re-read #2), so nothing entered since is lost.
+  const clashes = deleted.kind === 'day' ? data.entries.filter(e => e.kind === 'day' && e.day === deleted.day && e.id !== deleted.id) : [];
+  const clashIds = new Set(clashes.map(c => c.id));
+  const notes = [deleted.notes, ...clashes.map(c => c.notes)].map(n => n.trim()).filter((n, i, all) => n && all.indexOf(n) === i);
+  let entry: Entry = clashes.length
+    ? { ...deleted, notes: notes.join('\n\n'), tags: [...new Set([deleted.tags, ...clashes.map(c => c.tags)].flat())], updatedAt: Date.now() }
+    : deleted;
+  // Re-read #2: only one attack can be running. One deleted while running, with another started since, comes back
+  // ended when it was deleted (or when the new one began, if that was sooner).
+  const running = entry.kind === 'attack' && entry.endAt === null ? ongoing(data.entries.filter(e => e.id !== entry.id)) : null;
+  if (running) entry = { ...entry, endAt: Math.max(entry.startAt, Math.min(at, running.startAt)), updatedAt: Date.now() };
+  const moved = data.doses.filter(d => d.entryId !== null && clashIds.has(d.entryId)).map(d => ({ ...d, entryId: entry.id }));
   together(() => {
     db.put('entry', entry);
     doses.forEach(d => db.put('dose', d));
-    if (clash) {
-      moved.forEach(d => db.put('dose', d));
-      db.del('entry', clash.id);
-    }
+    moved.forEach(d => db.put('dose', d));
+    clashes.forEach(c => db.del('entry', c.id));
   });
   const movedIds = new Map(moved.map(d => [d.id, d]));
   commit({
-    entries: [...data.entries.filter(e => e.id !== clash?.id && e.id !== entry.id), entry].sort(byStart),
+    entries: [...data.entries.filter(e => !clashIds.has(e.id) && e.id !== entry.id), entry].sort(byStart),
     doses: [...data.doses.filter(d => !doses.some(x => x.id === d.id)).map(d => movedIds.get(d.id) ?? d), ...doses],
   });
 }

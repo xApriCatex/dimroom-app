@@ -26,7 +26,7 @@ export function readBackup(text: string, now = Date.now()): { data: Data; filled
   const rows = (k: string, ok: (r: Record<string, unknown>) => boolean) => {
     const list = o[k];
     if (!Array.isArray(list)) { damaged(); return []; }
-    const good = (list as Record<string, unknown>[]).filter(r => r && typeof r === 'object' && typeof r.id === 'string' && ok(r));
+    const good = (list as Record<string, unknown>[]).filter(r => r && typeof r === 'object' && typeof r.id === 'string' && r.id !== '' && ok(r));
     bad += list.length - good.length + good.length - new Set(good.map(r => r.id)).size; // one id, one row
     return good;
   };
@@ -42,7 +42,7 @@ export function readBackup(text: string, now = Date.now()): { data: Data; filled
     + (st.reportMonths !== undefined && ![1, 3, 6].includes(st.reportMonths as number) ? 1 : 0);
   const medicines = rows('medicines', r => typeof r.name === 'string' && r.name.trim() !== '' && optBool(r.hidden)
     && (r.limitDays === null || r.limitDays === undefined || (Number.isInteger(r.limitDays) && (r.limitDays as number) >= 1 && (r.limitDays as number) <= 31)));
-  const tags = rows('tags', r => (r.type === 'symptom' || r.type === 'trigger') && typeof r.label === 'string' && optBool(r.hidden));
+  const tags = rows('tags', r => (r.type === 'symptom' || r.type === 'trigger') && typeof r.label === 'string' && r.label.trim() !== '' && optBool(r.hidden));
   // QA C2: every link in the file must lead somewhere. A symptom or trigger an entry names but the file doesn't list
   // would restore as a blank, so the file is refused, the same as a dose of a medicine it doesn't list.
   const tagIds = new Set(tags.map(t => t.id));

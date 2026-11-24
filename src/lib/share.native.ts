@@ -62,16 +62,24 @@ function stillWanted(mine: number, file: File): boolean {
 
 /** allowed is asked again once the PDF is made, just before the share sheet (QA H9): a report that needs Plus is not
  *  shared, and not kept, if Plus ended while it was printing. */
-export async function sharePdf(html: string, name: string, allowed: () => boolean = () => true) {
+export async function sharePdf(html: string, name: string, allowed: () => boolean) {
   retry();
   const mine = wipes;
   const { uri } = await Print.printToFileAsync({ html, width: 595, height: 842 });
   const made = new File(uri);
   // Checked before anything else is touched: a report from before a wipe must not delete or replace a newer one.
   if (mine !== wipes) { remove(made); noteOwed(); return; }
+  // Re-read #5: Plus is asked first, so a report no longer allowed is deleted even if the person has left the app.
+  if (!allowed()) { remove(made); noteOwed(); return; }
   const dest = new File(Paths.cache, name);
-  replace(dest);
-  await made.move(dest);
+  try {
+    replace(dest);
+    await made.move(dest);
+  } catch (e) {
+    remove(made); // a move that failed leaves the printed file where it was: it is deleted, not left behind
+    noteOwed();
+    throw e;
+  }
   if (!stillWanted(mine, dest)) return;
   if (!allowed()) { remove(dest); noteOwed(); return; }
   await Sharing.shareAsync(dest.uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: 'Share report' });
