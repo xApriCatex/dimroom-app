@@ -55,6 +55,13 @@ export function startOfDay(ms: number): number {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 }
 
+/** Local midnight at the end of the day containing ms: the next calendar day, never "+ 24 hours", which is an hour off
+ *  on the days the clocks change (QA H2). */
+export function startOfNextDay(ms: number): number {
+  const d = new Date(ms);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
+}
+
 /** Every local date an entry touches. An attack from 22:00 to 03:00 touches two days. */
 export function daysTouched(e: Entry, now: number): string[] {
   if (e.kind === 'day') return e.day ? [e.day] : [];

@@ -1,6 +1,6 @@
 // Browser preview storage (for design review on the PC). The phone uses db.native.ts (SQLite) instead.
 import { type Data, DEFAULT_SETTINGS } from './model';
-import type { TableName } from './tables';
+import type { TableName, WriteOp } from './tables';
 
 const KEY = 'dimroom.v2';
 const LISTS: Record<TableName, keyof Omit<Data, 'settings'>> = { entry: 'entries', medicine: 'medicines', dose: 'doses', tag: 'tags' };
@@ -31,23 +31,39 @@ export function loadAll(): Data {
   return read();
 }
 
+function apply(d: Data, op: WriteOp) {
+  if (op.kind === 'setting') { (d.settings as Record<string, unknown>)[op.key] = op.value; return; }
+  const id = op.kind === 'put' ? op.obj.id : op.id;
+  const list = (d[LISTS[op.t]] as { id: string }[]).filter(x => x.id !== id);
+  (d[LISTS[op.t]] as { id: string }[]) = op.kind === 'put' ? [...list, op.obj] : list;
+}
+
 export function put(t: TableName, obj: object) {
-  const d = read();
-  const list = d[LISTS[t]] as { id: string }[];
-  (d[LISTS[t]] as { id: string }[]) = [...list.filter(x => x.id !== (obj as { id: string }).id), obj as { id: string }];
-  write(d);
+  batch([{ kind: 'put', t, obj: obj as { id: string } }]);
 }
 
 export function del(t: TableName, id: string) {
-  const d = read();
-  (d[LISTS[t]] as { id: string }[]) = (d[LISTS[t]] as { id: string }[]).filter(x => x.id !== id);
-  write(d);
+  batch([{ kind: 'del', t, id }]);
 }
 
 export function putSetting(key: string, value: unknown) {
+  batch([{ kind: 'setting', key, value }]);
+}
+
+/** Several changes as one write: all of them are stored, or (the write refused) none. */
+export function batch(ops: WriteOp[]) {
   const d = read();
-  (d.settings as Record<string, unknown>)[key] = value;
+  for (const op of ops) apply(d, op);
   write(d);
+}
+
+const META = 'dimroom.meta.';
+export function readMeta(key: string): string | null {
+  return globalThis.localStorage?.getItem(META + key) ?? null;
+}
+export function writeMeta(key: string, value: string | null) {
+  if (value === null) globalThis.localStorage?.removeItem(META + key);
+  else globalThis.localStorage?.setItem(META + key, value);
 }
 
 export function replaceAll(d: Data) {

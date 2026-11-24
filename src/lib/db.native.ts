@@ -2,7 +2,7 @@
 import * as SQLite from 'expo-sqlite';
 
 import { type Data, DEFAULT_SETTINGS, type Dose, type Entry, type Medicine, type Settings, type Tag } from './model';
-import { fromRow, TABLES, type TableName, toRow } from './tables';
+import { fromRow, TABLES, type TableName, toRow, type WriteOp } from './tables';
 
 
 // Each step runs once, in order; never edit an old step, add a new one.
@@ -83,6 +83,27 @@ export function del(t: TableName, id: string) {
 
 export function putSetting(key: string, value: unknown) {
   open().runSync('INSERT OR REPLACE INTO setting (key, value) VALUES (?, ?)', key, JSON.stringify(value));
+}
+
+/** Several changes as one (QA C3): every one reaches the file or none does, so an attack and its doses are never split
+ *  by a refused write or the app closing halfway. */
+export function batch(ops: WriteOp[]) {
+  open().withTransactionSync(() => {
+    for (const op of ops) {
+      if (op.kind === 'put') put(op.t, op.obj);
+      else if (op.kind === 'del') del(op.t, op.id);
+      else putSetting(op.key, op.value);
+    }
+  });
+}
+
+/** The app's own bookkeeping (not part of the diary, so never in a backup and never wiped with it). */
+export function readMeta(key: string): string | null {
+  return open().getFirstSync<{ value: string }>('SELECT value FROM meta WHERE key = ?', key)?.value ?? null;
+}
+export function writeMeta(key: string, value: string | null) {
+  if (value === null) open().runSync('DELETE FROM meta WHERE key = ?', key);
+  else open().runSync('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', key, value);
 }
 
 /** Replace everything (restore from a backup file, or delete all data with an empty set). */

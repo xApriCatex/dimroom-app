@@ -6,31 +6,27 @@ import { notify } from '@/components/confirm';
 
 import * as raw from './db';
 import {
-  type Data, DEFAULT_SETTINGS, type Dose, type Entry, FIRST_DAY, type Medicine, newId, noonOf, notBeforeEarliest, type Relief, SEED_SYMPTOMS, SEED_TRIGGERS,
+  type Data, dateKey, DEFAULT_SETTINGS, type Dose, type Entry, FIRST_DAY, type Medicine, newId, noonOf, notBeforeEarliest, type Relief, SEED_SYMPTOMS, SEED_TRIGGERS,
   type Settings, type Tag,
 } from './model';
+import type { WriteOp } from './tables';
 
 // Every write goes through here. A write the phone's storage refuses (full, damaged) is kept as pending and tried
 // again: before the next change, when the app comes back, and every half minute while any are left. The screen shows
 // what is not saved yet, and the user is told once, in plain words, instead of the app crashing or saying "saved".
-type Op = { kind: 'put'; t: Parameters<typeof raw.put>[0]; obj: { id: string } } | { kind: 'del'; t: Parameters<typeof raw.del>[0]; id: string }
-  | { kind: 'setting'; key: string; value: unknown };
-const pending = new Map<string, Op>(); // one per row: the latest change to it wins
+// QA C3: every pending write goes to storage as ONE all-or-nothing batch, so linked changes (an attack and its doses,
+// an Undo) are never half saved: a refused write, or the app closing before the retry, leaves storage as it was.
+const pending = new Map<string, WriteOp>(); // one per row: the latest change to it wins
 let unsaved: ReadonlySet<string> = new Set();
 let warned = false;
 let retryTimer: ReturnType<typeof setInterval> | null = null;
+let grouping = 0;
 
-function run(op: Op) {
-  if (op.kind === 'put') raw.put(op.t, op.obj);
-  else if (op.kind === 'del') raw.del(op.t, op.id);
-  else raw.putSetting(op.key, op.value);
-}
-
-/** Tries every pending write in order. Returns whether all of them are now saved. */
+/** Tries every pending write, together. Returns whether all of them are now saved. */
 function flush(): boolean {
   let ok = true;
-  for (const [k, op] of pending) {
-    try { run(op); pending.delete(k); } catch { ok = false; break; }
+  if (pending.size) {
+    try { raw.batch([...pending.values()]); pending.clear(); } catch { ok = false; }
   }
   if (ok) warned = false;
   else if (!warned) {
@@ -63,11 +59,17 @@ function locked(): boolean {
   toldUnreadable = true;
   return true;
 }
-function write(key: string, op: Op) {
+function write(key: string, op: WriteOp) {
   if (locked()) return;
   pending.delete(key);
   pending.set(key, op);
-  flush();
+  if (!grouping) flush();
+}
+/** Changes that belong together (an entry and its doses) are queued first and saved in one batch. */
+function together(changes: () => void) {
+  grouping++;
+  try { changes(); } finally { grouping--; }
+  if (!grouping && !unreadable) flush();
 }
 const db = {
   put: (t: Parameters<typeof raw.put>[0], obj: object) => write(`${t}:${(obj as { id: string }).id}`, { kind: 'put', t, obj: obj as { id: string } }),
@@ -125,7 +127,7 @@ const starterTags = (): Tag[] => [
 function seedIfNew() {
   if (unreadable || data.tags.length > 0) return;
   const tags = starterTags();
-  tags.forEach(t => db.put('tag', t));
+  together(() => tags.forEach(t => db.put('tag', t)));
   data = { ...data, tags };
 }
 seedIfNew();
@@ -230,14 +232,22 @@ export function rateDay(key: string, severity: number) {
   putEntry({ id: newId(), kind: 'day', startAt: noonOf(key), endAt: null, severity, day: key, notes: '', tags: [], createdAt: now, updatedAt: now });
 }
 
+/** QA C1: rates the day it is at the moment of the tap, never the day a screen last drew (a tap just after midnight
+ *  must not overwrite yesterday's rating). */
+export function rateToday(severity: number, at = Date.now()) {
+  rateDay(dateKey(at), severity);
+}
+
 let lastDeleted: { entry: Entry; doses: Dose[]; at: number } | null = null;
 
 export function removeEntry(id: string) {
   const entry = data.entries.find(x => x.id === id);
   if (!entry) return;
   const doses = data.doses.filter(d => d.entryId === id);
-  doses.forEach(d => db.del('dose', d.id));
-  db.del('entry', id);
+  together(() => {
+    doses.forEach(d => db.del('dose', d.id));
+    db.del('entry', id);
+  });
   lastDeleted = { entry, doses, at: Date.now() };
   commit({ entries: data.entries.filter(x => x.id !== id), doses: data.doses.filter(d => d.entryId !== id) });
 }
@@ -255,9 +265,23 @@ export function undoDelete() {
   if (!lastDeleted) return;
   const { entry, doses } = lastDeleted;
   lastDeleted = null;
-  db.put('entry', entry);
-  doses.forEach(d => db.put('dose', d));
-  commit({ entries: [...data.entries, entry].sort(byStart), doses: [...data.doses, ...doses] });
+  // QA H1: one rating per day. A rating given for that day since the delete is replaced by the one brought back, and any
+  // medicine logged on it moves across, so the day never ends up with two ratings.
+  const clash = entry.kind === 'day' ? data.entries.find(e => e.kind === 'day' && e.day === entry.day && e.id !== entry.id) : undefined;
+  const moved = clash ? data.doses.filter(d => d.entryId === clash.id).map(d => ({ ...d, entryId: entry.id })) : [];
+  together(() => {
+    db.put('entry', entry);
+    doses.forEach(d => db.put('dose', d));
+    if (clash) {
+      moved.forEach(d => db.put('dose', d));
+      db.del('entry', clash.id);
+    }
+  });
+  const movedIds = new Map(moved.map(d => [d.id, d]));
+  commit({
+    entries: [...data.entries.filter(e => e.id !== clash?.id && e.id !== entry.id), entry].sort(byStart),
+    doses: [...data.doses.filter(d => !doses.some(x => x.id === d.id)).map(d => movedIds.get(d.id) ?? d), ...doses],
+  });
 }
 
 // ---- doses ----

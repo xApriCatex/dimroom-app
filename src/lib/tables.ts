@@ -2,6 +2,10 @@
 export type TableName = 'entry' | 'medicine' | 'dose' | 'tag';
 type Col = [field: string, column: string, kind?: 'json' | 'bool'];
 
+/** One change to saved data. The store hands storage a list of these, and storage saves the whole list or none of it. */
+export type WriteOp = { kind: 'put'; t: TableName; obj: { id: string } } | { kind: 'del'; t: TableName; id: string }
+  | { kind: 'setting'; key: string; value: unknown };
+
 export const TABLES: Record<TableName, Col[]> = {
   entry: [['id', 'id'], ['kind', 'kind'], ['startAt', 'start_at'], ['endAt', 'end_at'], ['severity', 'severity'], ['day', 'day'],
     ['notes', 'notes'], ['tags', 'tags', 'json'], ['createdAt', 'created_at'], ['updatedAt', 'updated_at']],

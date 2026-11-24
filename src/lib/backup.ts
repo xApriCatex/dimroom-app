@@ -1,5 +1,5 @@
 // The backup file: everything in the diary as one JSON file the user keeps (Files, email, wherever they like).
-import { type Data, DAY, DEFAULT_SETTINGS, dateKey, noonOf, startOfDay } from './model';
+import { type Data, DEFAULT_SETTINGS, dateKey, noonOf, startOfNextDay } from './model';
 
 const FORMAT = 'dimroom-backup';
 
@@ -42,10 +42,13 @@ export function readBackup(text: string, now = Date.now()): { data: Data; filled
     + (st.reportMonths !== undefined && ![1, 3, 6].includes(st.reportMonths as number) ? 1 : 0);
   const medicines = rows('medicines', r => typeof r.name === 'string' && r.name.trim() !== '' && optBool(r.hidden)
     && (r.limitDays === null || r.limitDays === undefined || (Number.isInteger(r.limitDays) && (r.limitDays as number) >= 1 && (r.limitDays as number) <= 31)));
-  rows('tags', r => (r.type === 'symptom' || r.type === 'trigger') && typeof r.label === 'string' && optBool(r.hidden));
+  const tags = rows('tags', r => (r.type === 'symptom' || r.type === 'trigger') && typeof r.label === 'string' && optBool(r.hidden));
+  // QA C2: every link in the file must lead somewhere. A symptom or trigger an entry names but the file doesn't list
+  // would restore as a blank, so the file is refused, the same as a dose of a medicine it doesn't list.
+  const tagIds = new Set(tags.map(t => t.id));
   const entries = rows('entries', r => (r.kind === 'attack' || (r.kind === 'day' && isDate(r.day))) && time(r.startAt)
     && (r.endAt === null || r.endAt === undefined || (time(r.endAt) && (r.endAt as number) >= (r.startAt as number))) && [0, 1, 2, 3].includes(r.severity as number)
-    && (r.kind === 'day' || r.severity !== 0) && optText(r.notes) && Array.isArray(r.tags) && r.tags.every(t => typeof t === 'string'));
+    && (r.kind === 'day' || r.severity !== 0) && optText(r.notes) && Array.isArray(r.tags) && r.tags.every(t => typeof t === 'string' && tagIds.has(t)));
   const medIds = new Set(medicines.map(m => m.id));
   const entryIds = new Set(entries.map(e => e.id));
   rows('doses', r => typeof r.medicineId === 'string' && medIds.has(r.medicineId) && time(r.takenAt)
@@ -54,7 +57,7 @@ export function readBackup(text: string, now = Date.now()): { data: Data; filled
   if (bad) throw new Error(`That backup file is damaged: ${bad} ${bad === 1 ? 'part' : 'parts'} of it (entries, medicines, doses, symptoms, triggers or settings) can't be read, so nothing was changed.`);
   // The same date rules as entering by hand (rule 41k): nothing after today. An attack can't start, end or have a dose in
   // the future, and a day can't be rated before it comes. The end of today is the limit, so a slightly fast clock is fine.
-  const endOfToday = startOfDay(now) + DAY;
+  const endOfToday = startOfNextDay(now);
   const late = (v: unknown) => typeof v === 'number' && v >= endOfToday;
   const future = entries.filter(e => late(e.startAt) || late(e.endAt) || (e.kind === 'day' && (e.day as string) > dateKey(now))).length
     + (o.doses as Record<string, unknown>[]).filter(x => late(x.takenAt)).length;
