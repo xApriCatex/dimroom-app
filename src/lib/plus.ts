@@ -23,7 +23,11 @@ export function usePlus() {
   return { ...state, has: state.status === 'plus' || state.status === 'open' };
 }
 
-export async function refreshPlus() {}
+/** Whether Plus is on at this moment (the phone's version is checked again after a wait). */
+export function plusNow() {
+  return state.status === 'plus' || state.status === 'open';
+}
+export async function refreshPlus(): Promise<'plus' | 'free' | 'failed'> { return state.status === 'free' ? 'free' : 'plus'; }
 export async function startPlus() {}
 export async function loadOffers() {}
 export async function checkAgain() {}

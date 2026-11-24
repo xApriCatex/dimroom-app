@@ -1,5 +1,5 @@
 // The doctor report: numbers for a period, and the two-page HTML that becomes the PDF. Pure, so it can be tested.
-import { type Data, dateKey, daySeverities, duration, type Entry, RELIEF_NAME } from './model';
+import { type Data, dateKey, daySeverities, duration, type Entry, HOUR, RELIEF_NAME } from './model';
 
 export type ReportData = {
   from: number; to: number; days: number;
@@ -52,7 +52,8 @@ export function reportData(d: Data, months: number, now: number): ReportData {
       days: covered,
       headache: inMonth.length, severe: inMonth.filter(([, s]) => s === 3).length,
       medicine: [...medDays].filter(k => k.startsWith(prefix)).length,
-      longestH: Math.round(Math.max(0, ...monthAttacks.map(a => ((a.endAt ?? now) - a.startAt) / 3_600_000))),
+      // In hours, not rounded (QA H4): a 20-minute attack is not "0 h". The page prints it with duration().
+      longestH: Math.max(0, ...monthAttacks.map(a => ((a.endAt ?? now) - a.startAt) / 3_600_000)),
     });
     const cells = [];
     for (let day = 1; day <= new Date(y, m + 1, 0).getDate(); day++) {
@@ -86,7 +87,7 @@ export function reportData(d: Data, months: number, now: number): ReportData {
     from, to, days,
     headacheDaysPerMonth: perMonth(hd.length), severeDaysPerMonth: perMonth(hd.filter(([, s]) => s === 3).length),
     medicineDaysPerMonth: perMonth(medDays.size), attacks,
-    medianHours: lens.length ? Math.round((lens[Math.floor((lens.length - 1) / 2)] + lens[Math.floor(lens.length / 2)]) / 2) : null,
+    medianHours: lens.length ? (lens[Math.floor((lens.length - 1) / 2)] + lens[Math.floor(lens.length / 2)]) / 2 : null,
     months: monthsOut, medicines, symptoms: count('symptom'), triggers: count('trigger'),
     ratedDays: rated.length, daySymptoms: count('symptom', rated), dayTriggers: count('trigger', rated), calendar, severity: sev,
   };
@@ -104,7 +105,7 @@ export function reportHtml(d: Data, r: ReportData, notes: string): string {
   const period = `${dateFmt.format(r.from)} to ${dateFmt.format(r.to)} (${r.days} days)`;
   const stats = [
     [r.headacheDaysPerMonth, 'headache days a month'], [r.severeDaysPerMonth, 'severe days a month'],
-    [r.attacks.length, r.medianHours !== null ? `attacks, median ${r.medianHours} h` : 'attacks'],
+    [r.attacks.length, r.medianHours !== null ? `attacks, median ${duration(r.medianHours * HOUR)}` : 'attacks'],
     [r.medicineDaysPerMonth, 'days a month with medicine'],
   ];
   const cal = r.calendar.map(m => `<tr><th>${m.label}</th>${m.cells.map(c =>
@@ -155,7 +156,7 @@ table.cal { border-collapse: separate; border-spacing: 2pt; width: auto; } .cal 
 <h2>Calendar</h2><table class="cal"><tr><th></th>${dayNums}</tr>${cal}</table>
 <p style="color:#62666d;font-size:7.5pt">Shading: light mild, mid moderate, dark severe. Dot: medicine taken that day.</p>
 <h2>By month</h2><table><tr><th>Month</th><th>Headache days</th><th>Severe days</th><th>Medicine days</th><th>Longest attack</th></tr>
-${rows(r.months.map(m => [m.label, m.headache, m.severe, m.medicine, m.longestH ? `${m.longestH} h` : '-']))}</table>
+${rows(r.months.map(m => [m.label, m.headache, m.severe, m.medicine, m.longestH ? duration(m.longestH * HOUR) : '-']))}</table>
 <h2>Medicine (as entered by the patient)</h2>${r.medicines.length ? `<table><tr><th>Medicine</th><th>Doses</th><th>Days used</th><th>Days a month</th><th>Patient's own monthly limit</th><th>Relief reported</th></tr>
 ${rows(r.medicines.map(m => [m.name, m.doses, m.days, m.perMonth, m.limit ? `${m.limit} days` : '-', `${m.good} helped, ${m.partial} a bit, ${m.none} didn't`]))}</table>` : '<p>No medicine recorded.</p>'}
 <div class="two"><div><h2>Possible triggers (patient's notes, from headache entries)</h2><table>${list(r.triggers)}</table></div><div><h2>Symptoms (from headache entries)</h2><table>${list(r.symptoms)}</table></div></div>

@@ -21,7 +21,7 @@ export async function restoreBackup() {
   restoring = true;
   try {
     const text = await pickText();
-    if (!text) return;
+    if (text === null) return; // only no file is a cancel; an empty file is explained like any unreadable one (QA L1)
     const { data: next, filled } = readBackup(text);
     const fills = filled ? ` ${filled} missing ${filled === 1 ? 'detail is' : 'details are'} filled in with Dimroom's usual value.` : '';
     if (await confirm('Restore this backup?', `It has ${next.entries.length} entries. It replaces everything in Dimroom now (${getData().entries.length} entries).${fills}`, 'Restore')) {
@@ -62,8 +62,9 @@ export default function Settings() {
       )}
 
       <Group>
-        <SwitchRow label="Daily mode" hint={`Rate each day in one tap, for headaches that don't start and stop.${plus.has ? '' : ' Part of Plus.'}`}
-          value={d.settings.dailyMode && plus.has} onChange={v => (v && !plus.has ? router.push('/plus') : setSetting('dailyMode', v))} />
+        {/* QA M1: the switch shows what is saved, so a daily mode left on without Plus can always be switched off. */}
+        <SwitchRow label="Daily mode" hint={`Rate each day in one tap, for headaches that don't start and stop.${plus.has ? '' : d.settings.dailyMode ? ' Part of Plus, so it is paused now. Switch it off to stop seeing it on Today.' : ' Part of Plus.'}`}
+          value={d.settings.dailyMode} onChange={v => (v && !plus.has ? router.push('/plus') : setSetting('dailyMode', v))} />
         <SwitchRow label="Vibration on tap" value={d.settings.haptics} onChange={v => setSetting('haptics', v)} />
       </Group>
 

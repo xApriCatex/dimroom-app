@@ -4,10 +4,10 @@ import { useState } from 'react';
 
 import { notify } from '@/components/confirm';
 import { Button, Chip, Chips, Field, H2, Muted, Screen, Stats, Title } from '@/components/ui';
-import { usePlus } from '@/lib/plus';
+import { plusNow, usePlus } from '@/lib/plus';
 import { reportData, reportHtml } from '@/lib/report';
 import { sharePdf } from '@/lib/share';
-import { readyToExport, setSetting, useData, useNow } from '@/lib/store';
+import { getData, readyToExport, setSetting, useData, useNow } from '@/lib/store';
 
 const fileDate = new Intl.DateTimeFormat(undefined, { calendar: 'gregory', day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -20,10 +20,14 @@ export default function Report() {
   const r = reportData(d, months, now);
 
   const make = async () => {
-    if (busy || !readyToExport('make the report')) return; // rule 41f: the report waits for the save and stops if it failed
+    if (busy || !plusNow() || !readyToExport('make the report')) return; // rule 41f: the report waits for the save and stops if it failed
     setBusy(true);
     try {
-      await sharePdf(reportHtml(d, r, d.settings.reportNotes), `Dimroom report ${fileDate.format(now)}.pdf`);
+      // QA H3: the diary and the date as they are at the tap, not as the screen last drew them (an attack saved a moment
+      // ago, or a minute past midnight, is in the PDF). QA H9: Plus is asked again once the PDF is made.
+      const at = Date.now(), fresh = getData();
+      await sharePdf(reportHtml(fresh, reportData(fresh, fresh.settings.reportMonths, at), fresh.settings.reportNotes),
+        `Dimroom report ${fileDate.format(at)}.pdf`, plusNow);
     } catch {
       notify("Couldn't make the report", 'Please try again.');
     } finally {

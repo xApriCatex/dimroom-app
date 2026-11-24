@@ -31,11 +31,15 @@ export function toCsv(d: Data): string {
       joinLabels(tags.filter(t => t?.type === 'trigger').map(t => t!.label)), e.notes,
     ].map(cell).join(','));
   }
-  lines.push('', ['Medicine', 'Taken', 'Relief', 'During attack starting'].join(','));
+  // QA H5: a dose can belong to an attack or to a daily rating; each goes in its own column, so a dose logged on a
+  // rated day is never shown as "during an attack" starting at that day's noon.
+  lines.push('', ['Medicine', 'Taken', 'Relief', 'During attack starting', 'On daily rating for'].join(','));
+  const entries = new Map(d.entries.map(e => [e.id, e]));
+  const names = new Map(d.medicines.map(m => [m.id, m.name]));
   for (const x of [...d.doses].sort((a, b) => a.takenAt - b.takenAt)) {
-    const attack = d.entries.find(e => e.id === x.entryId);
-    lines.push([d.medicines.find(m => m.id === x.medicineId)?.name ?? '', iso(x.takenAt), x.relief ? RELIEF_NAME[x.relief] : '',
-      attack ? iso(attack.startAt) : ''].map(cell).join(','));
+    const owner = x.entryId ? entries.get(x.entryId) : undefined;
+    lines.push([names.get(x.medicineId) ?? '', iso(x.takenAt), x.relief ? RELIEF_NAME[x.relief] : '',
+      owner?.kind === 'attack' ? iso(owner.startAt) : '', owner?.kind === 'day' ? owner.day : ''].map(cell).join(','));
   }
   return '\ufeff' + lines.join('\r\n'); // byte-order mark so Excel reads £ and accents correctly
 }

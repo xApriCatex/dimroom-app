@@ -32,7 +32,7 @@ export default function Welcome() {
         </>
       ) : (
         <>
-          <Body>Add what you take for headaches, so logging it later is one tap. You can skip this.</Body>
+          <Body>Add what you take for headaches, so it's ready to pick when you log a headache. You can skip this.</Body>
           {medicines.map(m => <Muted key={m.id}>· {m.name}</Muted>)}
           <Field placeholder="e.g. Ibuprofen 400 mg" value={name} onChangeText={setName} onSubmitEditing={add} returnKeyType="done" />
           {name.trim() ? <Button label={`Add ${name.trim()}`} kind="quiet" onPress={add} /> : null}

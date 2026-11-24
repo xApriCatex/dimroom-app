@@ -1,5 +1,5 @@
 // Browser preview versions: the report opens in a print window, files download.
-export async function sharePdf(html: string, _name: string) {
+export async function sharePdf(html: string, _name: string, _allowed: () => boolean = () => true) {
   const w = window.open('', '_blank');
   if (!w) return;
   w.document.write(html);
@@ -26,6 +26,8 @@ export async function pickText(): Promise<string | null> {
     input.type = 'file';
     input.accept = 'application/json,.json';
     input.onchange = async () => resolve(input.files?.[0] ? await input.files[0].text() : null);
+    // QA M2: closing the picker without a file is a cancel, so the restore that is waiting on it ends.
+    input.oncancel = () => resolve(null);
     input.click();
   });
 }

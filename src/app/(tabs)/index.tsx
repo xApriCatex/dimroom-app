@@ -9,7 +9,7 @@ import { Body, Button, Card, Chip, Chips, H2, HEADING_MAX, Muted, Screen, Stats 
 import { dailyRating, dateKey, duration, medicineDays, monthSummary, ongoing } from '@/lib/model';
 import { usePlus } from '@/lib/plus';
 import { askIfCalm, rateDue } from '@/lib/rate';
-import { endAttack, getData, isSaved, rateDay, setSetting, undoDelete, updateEntry, useData, useNow, useRecentlyDeleted, useSavingIsOff, useUnsaved } from '@/lib/store';
+import { endAttack, getData, isSaved, rateToday, setSetting, undoDelete, updateEntry, useData, useNow, useRecentlyDeleted, useSavingIsOff, useUnsaved } from '@/lib/store';
 import { C, F, SEV, SEV_NAME, SEV_TEXT } from '@/theme';
 
 const headFmt = new Intl.DateTimeFormat(undefined, { calendar: 'gregory', weekday: 'long', day: 'numeric', month: 'long' });
@@ -79,7 +79,7 @@ export default function Today() {
           <Chips>
             {[0, 1, 2, 3].map(s => (
               <Chip key={s} flex label={SEV_NAME[s]} on={rating?.severity === s} bg={SEV[s] === SEV[0] ? C.accent : SEV[s]} color={s === 0 ? C.accentText : SEV_TEXT[s]}
-                onPress={() => rateDay(todayKey, s)} />
+                onPress={() => rateToday(s)} /* QA C1: the day at the tap, never the day the screen last drew */ />
             ))}
           </Chips>
         </Card>
@@ -89,6 +89,8 @@ export default function Today() {
         <Card>
           <Muted>Rating each day in one tap is part of Dimroom Plus. The ratings you already gave stay on your calendar.</Muted>
           <Button label="See Dimroom Plus" kind="quiet" onPress={() => router.push('/plus')} />
+          {/* QA M1: without Plus the daily question can still be switched off, here and in Settings. */}
+          <Button label="Turn off daily mode" kind="quiet" onPress={() => setSetting('dailyMode', false)} />
         </Card>
       )}
 

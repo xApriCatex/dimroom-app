@@ -4,6 +4,7 @@ import type * as IAP from 'expo-iap';
 import { AppState, Linking } from 'react-native';
 import { useSyncExternalStore } from 'react';
 
+import * as db from './db';
 import { CHECK_FAILED, type PlusState, SKUS } from './plus-common';
 
 export { SKUS, type PlusState } from './plus-common';
@@ -36,23 +37,55 @@ export function usePlus() {
   return { ...s, has: s.status === 'plus' || s.status === 'open' };
 }
 
-/** Asks Apple which subscriptions are active. Returns whether the check itself worked. */
+/** Whether Plus is on at this moment, for code that must check again after a wait (QA H9: a PDF finishing printing). */
+export function plusNow() {
+  return state.status === 'plus' || state.status === 'open';
+}
+
+// QA H6: the last answer Apple gave is kept on the phone (the app's own bookkeeping, never in a backup), with the end of
+// the paid period. If the App Store can't be reached at launch, a subscriber whose paid period hasn't ended keeps Plus;
+// once it has ended, or the clock has been set back before the answer, they don't.
+const KEPT = 'plusUntil';
+function keptPlus(now = Date.now()) {
+  try {
+    const v = JSON.parse(db.readMeta(KEPT) ?? 'null') as { at?: unknown; until?: unknown } | null;
+    return !!v && typeof v.at === 'number' && typeof v.until === 'number' && v.at <= now && now < v.until;
+  } catch { return false; }
+}
+function keep(subs: { expirationDateIOS?: number | null }[] | null) {
+  try {
+    if (!subs) return db.writeMeta(KEPT, null);
+    const now = Date.now();
+    const ends = subs.map(s => s.expirationDateIOS).filter((n): n is number => typeof n === 'number' && n > now);
+    db.writeMeta(KEPT, JSON.stringify({ at: now, until: ends.length ? Math.max(...ends) : now + 86_400_000 }));
+  } catch { /* the app still works; only the offline fallback is lost */ }
+}
+/** What a status still 'checking' becomes when Apple can't be asked. */
+const fallback = () => (state.status === 'checking' ? (keptPlus() ? 'plus' : 'free') : state.status);
+
+/** Asks Apple which subscriptions are active. Returns this check's own answer, or 'failed' if Apple couldn't be asked
+ *  (QA H7: a caller acts on its own answer, never on whatever another check left behind). */
 let asked = 0;
-export async function refreshPlus(): Promise<boolean> {
-  if (!iap) return false;
+export async function refreshPlus(): Promise<'plus' | 'free' | 'failed'> {
+  if (!iap) return 'failed';
   // Checks can overlap (coming back to the app, the hourly check, a purchase finishing). Only the newest answer counts,
   // so an older "not subscribed" that arrives late never locks a purchase that just went through.
   const mine = ++asked;
   try {
-    const subs = await iap.getActiveSubscriptions(SKUS);
-    if (mine !== asked) return true;
-    set({ status: subs.some(s => s.isActive && SKUS.includes(s.productId)) ? 'plus' : 'free', checkError: null });
-    return true;
+    const subs = (await iap.getActiveSubscriptions(SKUS)).filter(s => s.isActive && SKUS.includes(s.productId));
+    const answer = subs.length ? 'plus' : 'free';
+    if (mine !== asked) return answer;
+    keep(subs.length ? subs : null);
+    set({ status: answer, checkError: null });
+    return answer;
   } catch {
     // A newer check is in flight, so an older failure must not change anything either (rule 41b). A failed check is
     // said as such, never shown as a plain paywall; it is tried again on return to the app, hourly, and on Try again.
-    if (mine === asked) set({ status: state.status === 'checking' ? 'free' : state.status, checkError: state.status === 'plus' ? null : CHECK_FAILED });
-    return false;
+    if (mine === asked) {
+      const status = fallback();
+      set({ status, checkError: status === 'plus' ? null : CHECK_FAILED });
+    }
+    return 'failed';
   }
 }
 
@@ -86,7 +119,8 @@ export async function startPlus() {
     listening = true;
     // A subscription can end, renew or be refunded while the app sits open: check again whenever it comes back, and hourly.
     // If the App Store could not be reached at launch, connect again then, so a subscriber is not left locked out.
-    const again = () => (started ? refreshPlus() : startPlus());
+    // Prices are fetched again too, so a changed or withdrawn plan is never left on the paywall (QA H8).
+    const again = async () => { if (!started) return startPlus(); await refreshPlus(); await loadOffers(); };
     AppState.addEventListener('change', s => { if (s === 'active') void again(); });
     setInterval(() => void again(), 3_600_000);
   }
@@ -94,23 +128,28 @@ export async function startPlus() {
     await kit.initConnection();
   } catch {
     started = false; // so Try again can connect later
-    set({ status: state.status === 'checking' ? 'free' : state.status, error: "Couldn't reach the App Store. Check your connection and try again." });
+    set({ status: fallback(), error: "Couldn't reach the App Store. Check your connection and try again." });
     return;
   }
   await refreshPlus();
   await loadOffers();
 }
 
+let priced = 0;
 export async function loadOffers() {
   if (!iap) return;
   if (!started) return startPlus();
+  const mine = ++priced; // only the newest price list counts, like the subscription check
   try {
     const found = ((await iap.fetchProducts({ skus: SKUS, type: 'subs' })) ?? []) as { id: string; displayPrice: string }[];
-    const offers = SKUS.flatMap(id => found.filter(p => p.id === id).map(p => ({ id, price: p.displayPrice })));
-    // No plans back is a failure too, with Try again, not "Getting prices…" for ever.
-    set(offers.length ? { offers, error: null } : { error: "Couldn't get prices from the App Store. Check your connection and try again." });
+    if (mine !== priced) return;
+    const offers = SKUS.flatMap(id => found.filter(p => p.id === id).slice(0, 1).map(p => ({ id, price: p.displayPrice })));
+    // The App Store's answer replaces the old list (QA H8): a withdrawn plan is no longer offered. No plans back is said
+    // as a failure, with Try again, not "Getting prices…" for ever.
+    set({ offers, error: offers.length ? null : "Couldn't get prices from the App Store. Check your connection and try again." });
   } catch {
-    set({ error: "Couldn't reach the App Store. Check your connection and try again." });
+    // No answer at all: the last prices Apple gave stay (a passing signal drop doesn't empty the paywall).
+    if (mine === priced) set({ error: "Couldn't reach the App Store. Check your connection and try again." });
   }
 }
 
@@ -129,9 +168,11 @@ export async function buyPlus(sku: string) {
   set({ busy: true, error: null });
   try {
     await iap.requestPurchase({ request: { apple: { sku } }, type: 'subs' });
-  } catch {
-    // Failures and cancels also arrive through purchaseErrorListener; this only clears the spinner.
-    set({ busy: false });
+  } catch (e) {
+    // Failures and cancels may also arrive through purchaseErrorListener. A sheet that never opened must still say so
+    // (QA M3); a cancel stays quiet.
+    const cancelled = (e as { code?: unknown } | null)?.code === iap.ErrorCode.UserCancelled;
+    set({ busy: false, error: cancelled ? null : "The App Store couldn't start the purchase. Nothing was charged. Try again." });
   }
 }
 
@@ -142,11 +183,11 @@ export async function restorePlus(): Promise<'plus' | 'none' | 'failed'> {
   set({ busy: true, error: null });
   let synced = true;
   try { await iap.restorePurchases(); } catch { synced = false; }
-  const checked = await refreshPlus();
+  const answer = await refreshPlus();
   set({ busy: false });
-  // "Nothing to restore" only when Apple both synced and answered with no subscription.
-  if (!checked) return 'failed';
-  if (state.status === 'plus') return 'plus';
+  // "Nothing to restore" only when Apple both synced and answered this check with no subscription.
+  if (answer === 'failed') return 'failed';
+  if (answer === 'plus' || state.status === 'plus') return 'plus';
   return synced ? 'none' : 'failed';
 }
 

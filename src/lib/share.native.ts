@@ -60,7 +60,9 @@ function stillWanted(mine: number, file: File): boolean {
   return AppState.currentState === 'active';
 }
 
-export async function sharePdf(html: string, name: string) {
+/** allowed is asked again once the PDF is made, just before the share sheet (QA H9): a report that needs Plus is not
+ *  shared, and not kept, if Plus ended while it was printing. */
+export async function sharePdf(html: string, name: string, allowed: () => boolean = () => true) {
   retry();
   const mine = wipes;
   const { uri } = await Print.printToFileAsync({ html, width: 595, height: 842 });
@@ -71,6 +73,7 @@ export async function sharePdf(html: string, name: string) {
   replace(dest);
   await made.move(dest);
   if (!stillWanted(mine, dest)) return;
+  if (!allowed()) { remove(dest); noteOwed(); return; }
   await Sharing.shareAsync(dest.uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: 'Share report' });
 }
 
