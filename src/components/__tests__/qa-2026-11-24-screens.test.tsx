@@ -1,0 +1,123 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- the screens are loaded after their fakes are in place */
+// QA sweep 2026-11-24: the findings fixed on the screens. Each test failed before its fix.
+import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import type { Data } from '@/lib/model';
+
+const settings = { onboarded: true, dailyMode: true, haptics: false, reportNotes: '', reportMonths: 3 as const };
+const mockStore = {
+  shown: { entries: [], medicines: [], doses: [], tags: [], settings } as Data, // what the screen last drew
+  now: { entries: [], medicines: [], doses: [], tags: [], settings } as Data, // what is saved at the tap
+};
+const mockSetSetting = jest.fn();
+const mockShare = jest.fn(async (..._a: unknown[]) => {});
+const mockNotify = jest.fn();
+const mockPush = jest.fn();
+let mockPick: () => Promise<string | null> = async () => null;
+const mockPlus = { has: false, now: false };
+
+jest.mock('expo-constants', () => ({ expoConfig: { version: '1.0.0' } }));
+jest.mock('expo-router', () => ({ Redirect: () => null, router: { push: (p: string) => mockPush(p), back: () => {} }, useFocusEffect: () => {} }));
+jest.mock('expo-symbols', () => ({ SymbolView: () => null }));
+jest.mock('expo-haptics', () => ({ impactAsync: () => {}, selectionAsync: () => {}, notificationAsync: () => {} }));
+jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
+jest.mock('@/components/confirm', () => ({ notify: (...a: unknown[]) => mockNotify(...a), confirm: () => Promise.resolve(false) }));
+jest.mock('@/lib/plus', () => ({
+  usePlus: () => ({ status: mockPlus.has ? 'plus' : 'free', has: mockPlus.has, offers: [] }),
+  plusNow: () => mockPlus.now,
+}));
+jest.mock('@/lib/share', () => ({ sharePdf: (...a: unknown[]) => mockShare(...a), shareText: jest.fn(), clearFiles: jest.fn(), pickText: () => mockPick() }));
+jest.mock('@/lib/store', () => ({
+  ...jest.requireActual('@/lib/store'),
+  useData: () => mockStore.shown,
+  getData: () => mockStore.now,
+  useNow: () => Date.now(),
+  readyToExport: () => true,
+  setSetting: (...a: unknown[]) => mockSetSetting(...a),
+}));
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockStore.shown = { entries: [], medicines: [], doses: [], tags: [], settings };
+  mockStore.now = mockStore.shown;
+  mockPlus.has = false;
+  mockPlus.now = false;
+});
+
+const attack = { id: 'a', kind: 'attack' as const, startAt: Date.now() - 2 * 3_600_000, endAt: Date.now() - 3_600_000, severity: 3, day: null,
+  notes: 'saved a moment ago', tags: [], createdAt: 0, updatedAt: 0 };
+
+describe('Report', () => {
+  const Report = () => require('@/app/(tabs)/report').default;
+
+  test('H3: the PDF is made from the diary as it is at the tap, not as the screen last drew it', async () => {
+    mockPlus.has = mockPlus.now = true;
+    mockStore.now = { ...mockStore.shown, entries: [attack] }; // saved after the screen last drew
+    const R = Report();
+    const r = await render(<R />);
+    await fireEvent.press(r.getByText('Create and share PDF'));
+    await waitFor(() => expect(mockShare).toHaveBeenCalledTimes(1));
+    expect(mockShare.mock.calls[0][0]).toContain('<td>Severe</td>');
+  });
+
+  test('H9: Plus ended since the screen drew: the tap makes no PDF', async () => {
+    mockPlus.has = true;
+    mockPlus.now = false;
+    const R = Report();
+    const r = await render(<R />);
+    await fireEvent.press(r.getByText('Create and share PDF'));
+    await new Promise(res => setTimeout(res, 0));
+    expect(mockShare).not.toHaveBeenCalled();
+  });
+});
+
+describe('daily mode without Plus (M1)', () => {
+  test('Settings shows daily mode as on, and switching it off saves', async () => {
+    const Settings = require('@/app/settings').default;
+    const r = await render(<Settings />);
+    const sw = r.getByLabelText('Daily mode');
+    expect(sw.props.value).toBe(true);
+    await fireEvent(sw, 'valueChange', false);
+    expect(mockSetSetting).toHaveBeenCalledWith('dailyMode', false);
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  test('Today offers a way to turn it off', async () => {
+    const Today = require('@/app/(tabs)/index').default;
+    const r = await render(<Today />);
+    await fireEvent.press(r.getByText('Turn off daily mode'));
+    expect(mockSetSetting).toHaveBeenCalledWith('dailyMode', false);
+  });
+});
+
+test('L1: an empty backup file is explained, not taken for a cancel', async () => {
+  const { restoreBackup } = require('@/app/settings');
+  mockPick = async () => '';
+  await restoreBackup();
+  expect(mockNotify).toHaveBeenCalledWith("Couldn't restore", expect.stringMatching(/isn't a Dimroom backup/));
+  mockNotify.mockClear();
+  mockPick = async () => null; // a real cancel stays quiet
+  await restoreBackup();
+  expect(mockNotify).not.toHaveBeenCalled();
+});
+
+test("M2: closing the browser's file picker without a file ends the restore, so the next one can start", async () => {
+  const { pickText } = jest.requireActual('../../lib/share.ts') as typeof import('../../lib/share');
+  const input: Record<string, unknown> = { click: () => {} };
+  const doc = (globalThis as { document?: unknown }).document;
+  (globalThis as { document?: unknown }).document = { createElement: () => input };
+  try {
+    const picking = pickText();
+    (input.oncancel as (() => void) | undefined)?.();
+    await expect(Promise.race([picking, new Promise(res => setTimeout(() => res('still waiting'), 50))])).resolves.toBeNull();
+  } finally {
+    (globalThis as { document?: unknown }).document = doc;
+  }
+});
+
+test('L2: setup does not promise one-tap medicine logging', () => {
+  const text = readFileSync(join(__dirname, '../../app/welcome.tsx'), 'utf8');
+  expect(text).not.toMatch(/one tap/);
+});

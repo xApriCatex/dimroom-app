@@ -200,3 +200,13 @@ test('an export finished writing after Delete everything is deleted and never sh
   expect(mockShareAsync).not.toHaveBeenCalled();
   expect(mockDisk.has('cache/diary.csv')).toBe(false);
 });
+
+test('QA H9: a report that needs Plus is not shared, and not kept, if Plus ended while it was printing', async () => {
+  let plus = true;
+  const making = share.sharePdf('<p>diary</p>', 'Dimroom report.pdf', () => plus);
+  plus = false; // the subscription check came back "not subscribed" while the PDF was being made
+  mockPrints[0]();
+  await making;
+  expect(mockShareAsync).not.toHaveBeenCalled();
+  expect([...mockDisk]).toEqual([]);
+});
