@@ -7,7 +7,7 @@ import { confirm } from '@/components/confirm';
 import { fmtDay } from '@/components/entry-row';
 import { TimeField } from '@/components/time-field';
 import { Body, Button, Card, Chip, Chips, Field, H2, HEADING_MAX, Muted, NotFound, Screen } from '@/components/ui';
-import { dateKey, duration, entryDayMs, noonOf, ongoing, RELIEF_NAME, type Entry, type Relief } from '@/lib/model';
+import { dateKey, duration, entryDayMs, menuLabels, noonOf, ongoing, RELIEF_NAME, type Entry, type Relief } from '@/lib/model';
 import {
   addDose, endAttack, removeDose, removeEntry, saveMedicine, together, toggleTag, updateDose, updateEntry, useData, useNow,
 } from '@/lib/store';
@@ -34,6 +34,9 @@ export default function EntryScreen() {
   const isAttack = e.kind === 'attack';
   const doses = d.doses.filter(x => x.entryId === e.id).sort((a, b) => a.takenAt - b.takenAt);
   const meds = d.medicines.filter(m => !m.hidden);
+  // Rule 43cx: two medicines or symptoms of the same name (a restored file can hold them) are told apart, "Ibuprofen (2)".
+  const medName = menuLabels(d.medicines, m => m.name);
+  const tagName = menuLabels(d.tags.filter(t => t.type === 'symptom'), t => t.label), trigName = menuLabels(d.tags.filter(t => t.type === 'trigger'), t => t.label);
   const tagsOf = (type: 'symptom' | 'trigger') => d.tags.filter(t => t.type === type && (!t.hidden || e.tags.includes(t.id)));
   // Only one attack can be running: reopening an old one while another runs would hide it from Today and count every day since.
   const otherRunning = ongoing(d.entries.filter(x => x.id !== e.id));
@@ -99,8 +102,8 @@ export default function EntryScreen() {
         return (
           <Card key={x.id}>
             <View style={st.doseHead}>
-              <Body style={{ fontWeight: '600', flexShrink: 1 }}>{med?.name ?? 'Medicine'}</Body>
-              <Pressable onPress={() => removeDose(x.id)} accessibilityRole="button" accessibilityLabel={`Remove ${med?.name ?? 'medicine'}`} hitSlop={8}>
+              <Body style={{ fontWeight: '600', flexShrink: 1 }}>{med ? medName(med) : 'Medicine'}</Body>
+              <Pressable onPress={() => removeDose(x.id)} accessibilityRole="button" accessibilityLabel={`Remove ${med ? medName(med) : 'medicine'}`} hitSlop={8}>
                 <Text style={st.link}>Remove</Text>
               </Pressable>
             </View>
@@ -117,7 +120,7 @@ export default function EntryScreen() {
         <Card>
           {meds.length > 0 && (
             <Chips>
-              {meds.map(m => <Chip key={m.id} label={m.name} on={false} onPress={() => { addDose(m.id, e.id, doseTime(e)); setAdding(false); }} />)}
+              {meds.map(m => <Chip key={m.id} label={medName(m)} on={false} onPress={() => { addDose(m.id, e.id, doseTime(e)); setAdding(false); }} />)}
             </Chips>
           )}
           <Field placeholder={meds.length ? 'Or a new medicine' : 'Medicine name, e.g. Ibuprofen'} value={newMed} onChangeText={setNewMed}
@@ -129,10 +132,10 @@ export default function EntryScreen() {
       )}
 
       <H2>Symptoms</H2>
-      <Chips>{tagsOf('symptom').map(t => <Chip key={t.id} label={t.label} on={e.tags.includes(t.id)} onPress={() => toggleTag(e.id, t.id)} />)}</Chips>
+      <Chips>{tagsOf('symptom').map(t => <Chip key={t.id} label={tagName(t)} on={e.tags.includes(t.id)} onPress={() => toggleTag(e.id, t.id)} />)}</Chips>
 
       <H2>Possible triggers</H2>
-      <Chips>{tagsOf('trigger').map(t => <Chip key={t.id} label={t.label} on={e.tags.includes(t.id)} onPress={() => toggleTag(e.id, t.id)} />)}</Chips>
+      <Chips>{tagsOf('trigger').map(t => <Chip key={t.id} label={trigName(t)} on={e.tags.includes(t.id)} onPress={() => toggleTag(e.id, t.id)} />)}</Chips>
 
       <H2>Notes</H2>
       <Field multiline placeholder="Anything you want to remember" value={e.notes} onChangeText={notes => updateEntry(e.id, { notes })} />

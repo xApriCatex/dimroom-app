@@ -7,7 +7,7 @@ import { notify } from '@/components/confirm';
 import * as raw from './db';
 import {
   type Data, dateKey, DEFAULT_SETTINGS, type Dose, type Entry, FIRST_DAY, type Medicine, newId, noonOf, notBeforeEarliest, ongoing, type Relief, SEED_SYMPTOMS, SEED_TRIGGERS,
-  type Settings, type Tag,
+  nextSort, sameName as same, type Settings, type Tag,
 } from './model';
 import type { WriteOp } from './tables';
 
@@ -331,7 +331,6 @@ export function removeDose(id: string) {
 }
 
 // ---- medicines ----
-const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 const renamed = (old: string, typed: string, taken: boolean) => (!typed.trim() || taken ? old : typed.trim());
 
 export function saveMedicine(m: Partial<Medicine> & { name: string }): Medicine {
@@ -343,7 +342,7 @@ export function saveMedicine(m: Partial<Medicine> & { name: string }): Medicine 
   if (existing) m = { ...m, name: renamed(existing.name, m.name, data.medicines.some(x => x.id !== existing.id && same(x.name, m.name))) };
   const next: Medicine = existing
     ? { ...existing, ...m }
-    : { id: newId(), name: m.name, limitDays: m.limitDays ?? null, hidden: false, sort: data.medicines.length };
+    : { id: newId(), name: m.name, limitDays: m.limitDays ?? null, hidden: false, sort: nextSort(data.medicines) };
   db.put('medicine', next);
   commit({ medicines: [...data.medicines.filter(x => x.id !== next.id), next].sort((a, b) => a.sort - b.sort) });
   return next;
@@ -355,7 +354,7 @@ export function saveTag(t: Partial<Tag> & { label: string; type: Tag['type'] }):
   if (twin) return twin.hidden ? saveTag({ ...twin, hidden: false }) : twin;
   const existing = t.id ? data.tags.find(x => x.id === t.id) : undefined;
   if (existing) t = { ...t, label: renamed(existing.label, t.label, data.tags.some(x => x.id !== existing.id && x.type === existing.type && same(x.label, t.label))) };
-  const next: Tag = existing ? { ...existing, ...t } : { id: newId(), type: t.type, label: t.label, hidden: false, sort: data.tags.length };
+  const next: Tag = existing ? { ...existing, ...t } : { id: newId(), type: t.type, label: t.label, hidden: false, sort: nextSort(data.tags) };
   db.put('tag', next);
   commit({ tags: [...data.tags.filter(x => x.id !== next.id), next].sort((a, b) => a.sort - b.sort) });
   return next;

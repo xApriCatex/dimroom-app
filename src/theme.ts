@@ -8,7 +8,7 @@ export const C = {
   line: '#2c3037',
   text: '#e6e3dc',
   muted: '#9a9da4', // 6.6:1 on bg
-  faint: '#6f737a',
+  faint: '#8a8e95', // 5.6:1 on bg, 5.1 on card, 4.6 on cardHigh (rule 43da)
   accent: '#33405c',
   accentText: '#ece9e2',
   accentOn: '#52608a',

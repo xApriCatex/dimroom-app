@@ -3,7 +3,7 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 
 import { Button, Card, Field, Group, Muted, NameField, NotFound, Screen, SwitchRow } from '@/components/ui';
-import { isTagType } from '@/lib/model';
+import { isTagType, sameName } from '@/lib/model';
 import { saveTag, useData } from '@/lib/store';
 
 export default function Tags() {
@@ -14,7 +14,7 @@ export default function Tags() {
   if (!isTagType(type)) return <NotFound message="This list doesn't exist. Symptoms and possible triggers are in Settings." />;
 
   const mine = tags.filter(t => t.type === type);
-  const taken = (id: string) => (name: string) => mine.some(x => x.id !== id && x.label.trim().toLowerCase() === name.trim().toLowerCase());
+  const taken = (id: string) => (name: string) => mine.some(x => x.id !== id && sameName(x.label, name));
   const add = () => {
     if (!label.trim()) return;
     saveTag({ type, label: label.trim() });

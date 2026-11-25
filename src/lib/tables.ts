@@ -15,7 +15,20 @@ export const TABLES: Record<TableName, Col[]> = {
 };
 
 export function toRow(table: TableName, obj: Record<string, unknown>): unknown[] {
-  return TABLES[table].map(([f, , k]) => (k === 'json' ? JSON.stringify(obj[f] ?? []) : k === 'bool' ? (obj[f] ? 1 : 0) : obj[f] ?? null));
+  return TABLES[table].map(([f, , k]) => (k === 'json' ? JSON.stringify(obj[f] ?? []) : k === 'bool' ? (obj[f] ? 1 : 0) : enc(obj[f] ?? null)));
+}
+
+// Rule 43db: the phone's SQLite cuts a text value off at a NUL character, so a note pasted with one would lose the rest.
+// Text holding a NUL (or starting with the mark itself) is stored as the mark plus its JSON form, which has no NUL, and
+// read back whole. Every other value, and everything saved before this, is stored and read exactly as it was.
+const MARK = '\u0001~';
+export function enc(v: unknown): unknown {
+  return typeof v === 'string' && (v.includes('\0') || v.startsWith('\u0001')) ? MARK + JSON.stringify(v) : v;
+}
+export function dec(v: unknown): unknown {
+  if (typeof v !== 'string' || !v.startsWith(MARK)) return v;
+  try { const s = JSON.parse(v.slice(MARK.length)); if (typeof s === 'string') return s; } catch { /* not ours: kept as it is */ }
+  return v;
 }
 
 /** `onRepair` is called once for each damaged value read as its default, so the repair can be counted (rule 41g). */
@@ -23,7 +36,7 @@ export function fromRow<T>(table: TableName, row: Record<string, unknown>, onRep
   const o: Record<string, unknown> = {};
   for (const [f, c, k] of TABLES[table]) {
     const v = row[c];
-    o[f] = k === 'json' ? safeList(v, onRepair) : k === 'bool' ? !!v : v;
+    o[f] = k === 'json' ? safeList(v, onRepair) : k === 'bool' ? !!v : dec(v);
   }
   return o as T;
 }

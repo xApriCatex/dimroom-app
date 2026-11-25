@@ -2,7 +2,7 @@
 import * as SQLite from 'expo-sqlite';
 
 import { type Data, DEFAULT_SETTINGS, type Dose, type Entry, type Medicine, type Settings, type Tag } from './model';
-import { fromRow, TABLES, type TableName, toRow, type WriteOp } from './tables';
+import { enc, fromRow, TABLES, type TableName, toRow, type WriteOp } from './tables';
 
 
 // Each step runs once, in order; never edit an old step, add a new one.
@@ -78,7 +78,7 @@ export function put(t: TableName, obj: object) {
 }
 
 export function del(t: TableName, id: string) {
-  open().runSync(`DELETE FROM ${t} WHERE id = ?`, id);
+  open().runSync(`DELETE FROM ${t} WHERE id = ?`, enc(id) as string); // the id as it was stored (rule 43db)
 }
 
 export function putSetting(key: string, value: unknown) {

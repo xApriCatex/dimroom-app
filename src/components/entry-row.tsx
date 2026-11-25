@@ -22,11 +22,11 @@ export function EntryRow({ e, now, medicine }: { e: Entry; now: number; medicine
     ? `${fmtDay(entryDayMs(e))} · daily rating`
     : `${fmtDay(e.startAt)} · ${fmtTime(e.startAt)} · ${e.endAt === null ? `going for ${duration(now - e.startAt)}` : duration(e.endAt - e.startAt)}`;
   return (
-    <Pressable onPress={() => openEntry(e.id)} style={({ pressed }) => [st.row, big && st.stacked, pressed && { opacity: 0.6 }]}
+    <Pressable onPress={() => openEntry(e.id)} style={({ pressed }) => [st.row, big && st.stacked, pressed && { backgroundColor: C.cardHigh }]}
       accessibilityRole="button" accessibilityLabel={`${what}, ${SEV_NAME[e.severity]}${medicine ? ', medicine taken' : ''}`} accessibilityHint="Opens the entry">
       <View style={{ flexShrink: 1, gap: 2 }}>
         <Text style={st.what}>{what}</Text>
-        {medicine || e.notes ? <Text style={st.sub}>{[medicine && 'medicine taken', e.notes && 'note'].filter(Boolean).join(' · ')}</Text> : null}
+        {medicine || e.notes.trim() ? <Text style={st.sub}>{[medicine && 'medicine taken', e.notes.trim() && 'note'].filter(Boolean).join(' · ')}</Text> : null}
       </View>
       <View style={[st.tag, { backgroundColor: SEV[e.severity] }]}>
         <Text style={[st.tagText, { color: SEV_TEXT[e.severity] }]}>{SEV_NAME[e.severity]}</Text>

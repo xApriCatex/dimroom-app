@@ -9,7 +9,10 @@ const path = require('node:path');
 // Kept on the global object so a test that loads the app twice (old build, then new) still shares one phone.
 const state = (globalThis.__dimroomFakeSqlite ??= { dir: fs.mkdtempSync(path.join(os.tmpdir(), 'dimroom-sqlite-')), open: [] });
 
-const flat = params => (params.length === 1 && Array.isArray(params[0]) ? params[0] : params);
+// Like the phone (rule 43db), a text value bound to a statement is cut off at its first NUL character, so a test that
+// stores one shows whether the app's own storage layer protects it.
+const cut = v => (typeof v === 'string' && v.includes('\0') ? v.slice(0, v.indexOf('\0')) : v);
+const flat = params => (params.length === 1 && Array.isArray(params[0]) ? params[0] : params).map(cut);
 
 function openDatabaseSync(name) {
   const db = new DatabaseSync(path.join(state.dir, name));

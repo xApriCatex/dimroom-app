@@ -240,13 +240,13 @@ describe('restoring a backup', () => {
     expect(read(o => { row(o, 'entries').endAt = T; }).data.entries[0].endAt).toBe(T);
   });
 
-  test('anything dated after today is refused, with the exact count', () => {
-    const endOfToday = M.startOfDay(NOW) + M.DAY;
-    const future = (n: number) => `That backup has ${n} ${n === 1 ? 'entry' : 'entries'} dated after today (2026-06-15)`;
+  test('anything dated after tomorrow is refused, with the exact count (rule 43cn: tomorrow is allowed for time zones)', () => {
+    const endOfToday = M.startOfDay(NOW) + 2 * M.DAY; // the end of tomorrow, the limit since rule 43cn
+    const future = (n: number) => `That backup has ${n} ${n === 1 ? 'entry' : 'entries'} dated after tomorrow (2026-06-16)`;
     expect(() => read(o => { row(o, 'entries').startAt = endOfToday; row(o, 'entries').endAt = endOfToday + H; row(o, 'doses').takenAt = endOfToday; })).toThrow(future(2));
-    // started today, ends tomorrow
+    // started tomorrow, ends the day after
     expect(() => read(o => { row(o, 'entries').startAt = endOfToday - H; row(o, 'entries').endAt = endOfToday + H; })).toThrow(future(1));
-    expect(() => read(o => { row(o, 'entries', 1).day = '2026-06-16'; row(o, 'entries', 1).startAt = M.noonOf('2026-06-16'); })).toThrow(future(1));
+    expect(() => read(o => { row(o, 'entries', 1).day = '2026-06-17'; row(o, 'entries', 1).startAt = M.noonOf('2026-06-17'); })).toThrow(future(1));
     expect(() => read(o => { row(o, 'entries').startAt = endOfToday - H; row(o, 'entries').endAt = endOfToday - 1; })).not.toThrow();
   });
 });

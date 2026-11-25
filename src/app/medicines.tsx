@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { AccessibilityInfo, StyleSheet, View } from 'react-native';
 
 import { Button, Card, Field, Muted, NameField, Screen, SwitchRow, useBigText } from '@/components/ui';
-import { readLimit } from '@/lib/model';
+import { readLimit, sameName } from '@/lib/model';
 import { usePlus } from '@/lib/plus';
 import { saveMedicine, useData } from '@/lib/store';
 
@@ -14,7 +14,7 @@ export default function Medicines() {
   const { medicines } = useData();
   const plus = usePlus().has;
   const big = useBigText();
-  const taken = (id: string) => (name: string) => medicines.some(x => x.id !== id && x.name.trim().toLowerCase() === name.trim().toLowerCase());
+  const taken = (id: string) => (name: string) => medicines.some(x => x.id !== id && sameName(x.name, name));
   const [name, setName] = useState('');
   const [typed, setTyped] = useState<Record<string, string>>({}); // limit boxes the person is typing in, by medicine
   const add = () => {

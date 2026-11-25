@@ -46,6 +46,19 @@ export default function Settings() {
       .catch(e => notify("Couldn't create the file", (e as Error).message));
   };
 
+  // Rule 43by: the backup is read back through the same checks a restore makes before it leaves the phone, so a file
+  // that could never be restored is not handed over as if it were safe, unless the person still wants it.
+  const saveBackup = async () => {
+    if (!readyToExport('save a backup')) return;
+    const text = toBackup(getData());
+    try { readBackup(text); } catch (err) {
+      const reason = (err as Error).message.split(/, so |, which /)[0].replace(/\.?$/, '.');
+      if (!(await confirm("This backup wouldn't restore", `Dimroom checked the file before saving it. ${reason} You can still save it, but Dimroom would refuse to restore from it.`, 'Save anyway'))) return;
+    }
+    shareText(text, `Dimroom backup ${dateKey(Date.now())}.json`, 'application/json')
+      .catch(e => notify("Couldn't create the file", (e as Error).message));
+  };
+
   const wipe = async () => {
     if (!(await confirm('Delete everything?', `This removes all ${n} entries, your medicines and notes from this phone. Save a backup first if you might want them.`, 'Continue'))) return;
     if (!(await confirm('Are you sure?', 'This cannot be undone.', 'Delete everything'))) return;
@@ -77,7 +90,7 @@ export default function Settings() {
       <H2>Your data</H2>
       <Group>
         <Row label="Export as a spreadsheet" onPress={() => exportAs('export', () => toCsv(getData()), 'Dimroom export', 'text/csv')} />
-        <Row label="Save a backup file" onPress={() => exportAs('save a backup', () => toBackup(getData()), 'Dimroom backup', 'application/json')} />
+        <Row label="Save a backup file" onPress={() => { void saveBackup(); }} />
         <Row label="Restore from a backup file" onPress={restoreBackup} />
         <Row label="Delete everything" danger onPress={wipe} />
       </Group>

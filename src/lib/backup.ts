@@ -35,33 +35,39 @@ export function readBackup(text: string, now = Date.now()): { data: Data; filled
   // A real calendar date (not 2026-02-30), the same check the calendar applies when a day is picked.
   const isDate = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && dateKey(noonOf(v)) === v;
   const time = (v: unknown) => typeof v === 'number' && v > Date.UTC(1990, 0) && v < Date.UTC(2200, 0); // a real date, not 1e30
+  // Rule 43cs: a number wider than its field is refused, never narrowed: a list place is a whole number the phone can store,
+  // and a bookkeeping time is a real date (a missing one is filled in from the start time, below).
+  const optSort = (v: unknown) => v === undefined || (Number.isSafeInteger(v) && (v as number) >= 0 && (v as number) < 1e9);
+  const optTime = (v: unknown) => v === undefined || (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v < Date.UTC(2200, 0));
   if (o.version !== 1 || (o.settings !== undefined && (typeof o.settings !== 'object' || o.settings === null))) damaged();
   // A setting of the wrong kind (a report period of "abc") would stop screens from opening, so it is damage too.
   const st = (o.settings ?? {}) as Record<string, unknown>;
   bad += [st.onboarded, st.dailyMode, st.haptics].filter(v => !optBool(v)).length + (optText(st.reportNotes) ? 0 : 1)
     + (st.reportMonths !== undefined && ![1, 3, 6].includes(st.reportMonths as number) ? 1 : 0);
   const medicines = rows('medicines', r => typeof r.name === 'string' && r.name.trim() !== '' && optBool(r.hidden)
-    && (r.limitDays === null || r.limitDays === undefined || (Number.isInteger(r.limitDays) && (r.limitDays as number) >= 1 && (r.limitDays as number) <= 31)));
-  const tags = rows('tags', r => (r.type === 'symptom' || r.type === 'trigger') && typeof r.label === 'string' && r.label.trim() !== '' && optBool(r.hidden));
+    && (r.limitDays === null || r.limitDays === undefined || (Number.isInteger(r.limitDays) && (r.limitDays as number) >= 1 && (r.limitDays as number) <= 31)) && optSort(r.sort));
+  const tags = rows('tags', r => (r.type === 'symptom' || r.type === 'trigger') && typeof r.label === 'string' && r.label.trim() !== '' && optBool(r.hidden)
+    && optSort(r.sort));
   // QA C2: every link in the file must lead somewhere. A symptom or trigger an entry names but the file doesn't list
   // would restore as a blank, so the file is refused, the same as a dose of a medicine it doesn't list.
   const tagIds = new Set(tags.map(t => t.id));
   const entries = rows('entries', r => (r.kind === 'attack' || (r.kind === 'day' && isDate(r.day))) && time(r.startAt)
     && (r.endAt === null || r.endAt === undefined || (time(r.endAt) && (r.endAt as number) >= (r.startAt as number))) && [0, 1, 2, 3].includes(r.severity as number)
-    && (r.kind === 'day' || r.severity !== 0) && optText(r.notes) && Array.isArray(r.tags) && r.tags.every(t => typeof t === 'string' && tagIds.has(t)));
+    && (r.kind === 'day' || r.severity !== 0) && optText(r.notes) && optTime(r.createdAt) && optTime(r.updatedAt) && Array.isArray(r.tags) && r.tags.every(t => typeof t === 'string' && tagIds.has(t)));
   const medIds = new Set(medicines.map(m => m.id));
   const entryIds = new Set(entries.map(e => e.id));
   rows('doses', r => typeof r.medicineId === 'string' && medIds.has(r.medicineId) && time(r.takenAt)
     && (r.entryId === null || r.entryId === undefined || (typeof r.entryId === 'string' && entryIds.has(r.entryId)))
     && (r.relief === null || r.relief === undefined || ['good', 'partial', 'none'].includes(r.relief as string)));
   if (bad) throw new Error(`That backup file is damaged: ${bad} ${bad === 1 ? 'part' : 'parts'} of it (entries, medicines, doses, symptoms, triggers or settings) can't be read, so nothing was changed.`);
-  // The same date rules as entering by hand (rule 41k): nothing after today. An attack can't start, end or have a dose in
-  // the future, and a day can't be rated before it comes. The end of today is the limit, so a slightly fast clock is fine.
-  const endOfToday = startOfNextDay(now);
-  const late = (v: unknown) => typeof v === 'number' && v >= endOfToday;
-  const future = entries.filter(e => late(e.startAt) || late(e.endAt) || (e.kind === 'day' && (e.day as string) > dateKey(now))).length
+  // The same date rules as entering by hand (rule 41k): nothing in the future. Rule 43cn: a backup saved in a time zone
+  // ahead of this phone can hold tomorrow's date, so the limit is the end of tomorrow; anything later is refused.
+  const tomorrow = startOfNextDay(now);
+  const limit = startOfNextDay(tomorrow);
+  const late = (v: unknown) => typeof v === 'number' && v >= limit;
+  const future = entries.filter(e => late(e.startAt) || late(e.endAt) || (e.kind === 'day' && (e.day as string) > dateKey(tomorrow))).length
     + (o.doses as Record<string, unknown>[]).filter(x => late(x.takenAt)).length;
-  if (future) throw new Error(`That backup has ${future} ${future === 1 ? 'entry' : 'entries'} dated after today (${dateKey(now)}), which Dimroom doesn't allow, so it wasn't restored. Check the date on this phone. Nothing was changed.`);
+  if (future) throw new Error(`That backup has ${future} ${future === 1 ? 'entry' : 'entries'} dated after tomorrow (${dateKey(tomorrow)}), which Dimroom doesn't allow, so it wasn't restored. Check the date on this phone. Nothing was changed.`);
   // Optional fields an older or hand-edited file left out get the values the app itself would write, and each one is counted.
   let filled = 0;
   const missing = (r: Record<string, unknown>, keys: string[]) => { filled += keys.filter(k => r[k] === undefined).length; };

@@ -40,7 +40,8 @@ export default function Today() {
       Date.now, () => live && focused.current);
     return () => { live = false; };
   }, [due]);
-  if (!d.settings.onboarded) return <Redirect href="/welcome" />;
+  // A diary that couldn't be read is not a new one (rule 43dc): the root shows could-not-open instead of setup.
+  if (!d.settings.onboarded && !off) return <Redirect href="/welcome" />;
 
   const { entries, doses, medicines, settings } = d;
   const live = ongoing(entries);

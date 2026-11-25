@@ -205,6 +205,23 @@ export function readLimit(typed: string): number | null | undefined {
   return typed.trim() === '' ? null : parseLimit(typed) ?? undefined;
 }
 
+/** The one name key (rule 43ct): a medicine, symptom or trigger typed in any case, with spaces round it, is the same one. */
+export const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** Labels for a list of choices (rule 43cx): a name that repeats one before it (two "Ibuprofen" from a restored file)
+ *  gets its number, "Ibuprofen (2)", so the two can be told apart. Use as `items.map(menuLabels(items, x => x.name))`. */
+export function menuLabels<T>(items: readonly T[], name: (x: T) => string) {
+  const labels = new Map<T, string>();
+  items.forEach((x, i) => {
+    const n = items.slice(0, i).filter(y => sameName(name(y), name(x))).length;
+    labels.set(x, n ? `${name(x)} (${n + 1})` : name(x));
+  });
+  return (x: T) => labels.get(x) ?? name(x);
+}
+
+/** A new item's place in a list (rule 43dg): after the last one, not at the count, so a gap never puts it in the middle. */
+export const nextSort = (list: readonly { sort: number }[]) => list.reduce((m, x) => Math.max(m, x.sort + 1), 0);
+
 export function newId(): string {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 }

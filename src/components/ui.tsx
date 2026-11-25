@@ -75,7 +75,7 @@ export function Button({ label, onPress, kind = 'primary', big, hint, bg, color,
         st.btn, big && st.btnBig,
         kind === 'primary' ? st.btnPrimary : st.btnQuiet,
         bg ? { backgroundColor: bg, borderColor: bg } : null,
-        pressed && { opacity: 0.75 },
+        pressed && { transform: [{ scale: 0.97 }] },
       ]}>
       <Text style={[st.btnText, big && st.btnTextBig, kind !== 'primary' && { color: kind === 'danger' ? C.danger : C.text }, color ? { color } : null]}>{label}</Text>
     </Pressable>
@@ -94,7 +94,7 @@ export function Chip({ label, on, onPress, bg, color, flex }: { label: string; o
     <Pressable
       onPress={() => { tap(); onPress(); }}
       {...chipA11y(label, on)}
-      style={({ pressed }) => [st.chip, flex && (big ? { flexGrow: 1 } : st.chipFlex), on && { backgroundColor: bg ?? C.accent, borderColor: bg ?? C.accent }, pressed && { opacity: 0.75 }]}>
+      style={({ pressed }) => [st.chip, flex && (big ? { flexGrow: 1 } : st.chipFlex), on && { backgroundColor: bg ?? C.accent, borderColor: bg ?? C.accent }, pressed && { transform: [{ scale: 0.97 }] }]}>
       <Text style={[st.chipText, on && { color: color ?? C.accentText }]} numberOfLines={flex && !big ? 1 : undefined} adjustsFontSizeToFit={flex && !big} minimumFontScale={0.75}>{label}</Text>
     </Pressable>
   );
