@@ -29,6 +29,8 @@ jest.mock('@/components/confirm', () => ({ notify: () => {}, confirm: () => Prom
 jest.mock('@/lib/plus', () => ({ usePlus: () => ({ has: true }) }));
 
 const store = require('../store') as typeof import('../store');
+// Rule 43co: the screen is loaded here, never inside a test's time limit.
+const Calendar = require('../../app/(tabs)/calendar').default as () => React.JSX.Element;
 const { TimeField: PhoneField } = jest.requireActual('../../components/time-field') as typeof import('../../components/time-field');
 const { TimeField: WebField } = jest.requireActual('../../components/time-field.web') as typeof import('../../components/time-field.web');
 
@@ -94,7 +96,6 @@ describe('42s: nothing is saved before the first time a backup keeps', () => {
 
   it('the calendar stops paging back at January 1990', async () => {
     jest.spyOn(Date, 'now').mockReturnValue(new Date(1990, 1, 10, 12).getTime());
-    const Calendar = require('../../app/(tabs)/calendar').default as () => React.JSX.Element;
     const r = await render(<Calendar />);
     const back = r.getByLabelText('Previous month');
     await act(async () => fireEvent.press(back));

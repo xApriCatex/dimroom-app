@@ -76,6 +76,7 @@ describe('43dg: a new sort position is the largest plus one, never the count', (
       expect(store.getData().medicines.map(m => m.name)).toEqual(['A', 'B', 'C']);
       expect(store.saveTag({ type: 'symptom', label: 'C' }).sort).toBe(6);
     });
+    jest.dontMock('../db'); // '../db' is db.native on the phone preset: the NUL test below needs the real one
   });
 });
 

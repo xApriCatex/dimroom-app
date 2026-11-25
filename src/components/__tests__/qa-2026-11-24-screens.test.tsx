@@ -1,9 +1,14 @@
-/* eslint-disable @typescript-eslint/no-require-imports -- the screens are loaded after their fakes are in place */
+/* eslint-disable @typescript-eslint/no-require-imports -- the safe-area fake is loaded inside its mock */
 // QA sweep 2026-11-24: the findings fixed on the screens. Each test failed before its fix.
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+// Rule 43co: the screens are imported here, at the top (jest.mock calls are lifted above them), never inside a test's
+// time limit, where loading the whole app could time a test out.
+import Report from '@/app/(tabs)/report';
+import Today from '@/app/(tabs)/index';
+import Settings, { restoreBackup } from '@/app/settings';
 import type { Data } from '@/lib/model';
 
 const settings = { onboarded: true, dailyMode: true, haptics: false, reportNotes: '', reportMonths: 3 as const };
@@ -42,8 +47,6 @@ jest.mock('@/lib/store', () => ({
   retryPending: () => mockRetry(),
 }));
 
-jest.setTimeout(30_000); // the first screen loaded pulls in the whole app
-
 beforeEach(() => {
   jest.clearAllMocks();
   mockStore.shown = { entries: [], medicines: [], doses: [], tags: [], settings };
@@ -57,13 +60,10 @@ const attack = { id: 'a', kind: 'attack' as const, startAt: Date.now() - 2 * 3_6
   notes: 'saved a moment ago', tags: [], createdAt: 0, updatedAt: 0 };
 
 describe('Report', () => {
-  const Report = () => require('@/app/(tabs)/report').default;
-
   test('H3: the PDF is made from the diary as it is at the tap, not as the screen last drew it', async () => {
     mockPlus.has = mockPlus.now = true;
     mockStore.now = { ...mockStore.shown, entries: [attack] }; // saved after the screen last drew
-    const R = Report();
-    const r = await render(<R />);
+    const r = await render(<Report />);
     await fireEvent.press(r.getByText('Create and share PDF'));
     await waitFor(() => expect(mockShare).toHaveBeenCalledTimes(1));
     expect(mockShare.mock.calls[0][0]).toContain('<td>Severe</td>');
@@ -72,8 +72,7 @@ describe('Report', () => {
   test('H9: Plus ended since the screen drew: the tap makes no PDF', async () => {
     mockPlus.has = true;
     mockPlus.now = false;
-    const R = Report();
-    const r = await render(<R />);
+    const r = await render(<Report />);
     await fireEvent.press(r.getByText('Create and share PDF'));
     await new Promise(res => setTimeout(res, 0));
     expect(mockShare).not.toHaveBeenCalled();
@@ -82,7 +81,6 @@ describe('Report', () => {
 
 describe('daily mode without Plus (M1)', () => {
   test('Settings shows daily mode as on, and switching it off saves', async () => {
-    const Settings = require('@/app/settings').default;
     const r = await render(<Settings />);
     const sw = r.getByLabelText('Daily mode');
     expect(sw.props.value).toBe(true);
@@ -92,7 +90,6 @@ describe('daily mode without Plus (M1)', () => {
   });
 
   test('Today offers a way to turn it off', async () => {
-    const Today = require('@/app/(tabs)/index').default;
     const r = await render(<Today />);
     await fireEvent.press(r.getByText('Turn off daily mode'));
     expect(mockSetSetting).toHaveBeenCalledWith('dailyMode', false);
@@ -100,7 +97,6 @@ describe('daily mode without Plus (M1)', () => {
 });
 
 test('L1: an empty backup file is explained, not taken for a cancel', async () => {
-  const { restoreBackup } = require('@/app/settings');
   mockPick = async () => '';
   await restoreBackup();
   expect(mockNotify).toHaveBeenCalledWith("Couldn't restore", expect.stringMatching(/isn't a Dimroom backup/));
@@ -142,7 +138,6 @@ test('re-read #7: a chosen file that cannot be read ends the restore with a mess
   } finally {
     (globalThis as { document?: unknown }).document = doc;
   }
-  const { restoreBackup } = require('@/app/settings');
   mockPick = async () => { throw new Error('The file could not be read.'); };
   await restoreBackup();
   expect(mockNotify).toHaveBeenCalledWith("Couldn't restore", 'The file could not be read.');
@@ -155,7 +150,6 @@ test('re-read #7: a chosen file that cannot be read ends the restore with a mess
 
 test('re-read #1: Today offers to try saving again when changes are waiting', async () => {
   mockSaving.unsaved = new Set(['entry:a']);
-  const Today = require('@/app/(tabs)/index').default;
   const r = await render(<Today />);
   await fireEvent.press(r.getByText('Try saving again'));
   expect(mockRetry).toHaveBeenCalledTimes(1);
