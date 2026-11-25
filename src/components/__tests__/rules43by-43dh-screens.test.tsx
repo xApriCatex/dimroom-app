@@ -18,7 +18,7 @@ jest.mock('expo-constants', () => ({ expoConfig: { version: '1.0.0' } }));
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 jest.mock('expo-router', () => {
   const Stack = ({ children }: { children: unknown }) => children;
-  Stack.Screen = () => null;
+  Stack.Screen = function Screen() { return null; };
   return {
     Stack, ThemeProvider: ({ children }: { children: unknown }) => children, DarkTheme: { colors: {} },
     Redirect: () => null, router: { push: () => {}, back: () => {} }, useFocusEffect: () => {}, useLocalSearchParams: () => ({ id: 'e1' }),
