@@ -60,7 +60,7 @@ describe('rule 41k: a restore applies the same date rules as entering by hand', 
   });
   test('a day that does not exist (30 February) or a day rated before it comes is refused', () => {
     expect(() => fromBackup(file([dayEntry('2026-02-30')]), now)).toThrow('damaged');
-    expect(() => fromBackup(file([dayEntry('2026-11-09')]), now)).toThrow(/after tomorrow/);
+    expect(() => fromBackup(file([dayEntry('2026-11-10')]), now)).toThrow(/after tomorrow/); // the 9th may be genuine across the date line (1.0.1 read, 7)
   });
   test('an attack still going today and a day rated today are accepted', () => {
     const d = fromBackup(file([{ ...attack('a', at(2026, 11, 7, 6), 1), endAt: null }, dayEntry('2026-11-07')]), now);

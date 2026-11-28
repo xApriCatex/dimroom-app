@@ -22,8 +22,9 @@ describe('43cn: a restore holds dates up to a day ahead (time zones)', () => {
   test("tomorrow's day rating, saved in a time zone ahead, restores", () => {
     expect(readBackup(file({ entries: [rating(dateKey(NOW + DAY))] }), NOW).data.entries).toHaveLength(1);
   });
-  test('the day after tomorrow is still refused', () => {
-    expect(() => readBackup(file({ entries: [rating(dateKey(NOW + 2 * DAY))] }), NOW)).toThrow(/dated after tomorrow/);
+  // Codex read of 1.0.1, finding 7: across the date line a genuine rating can be two dates ahead, so three is the first refused.
+  test('three days ahead is still refused', () => {
+    expect(() => readBackup(file({ entries: [rating(dateKey(NOW + 3 * DAY))] }), NOW)).toThrow(/dated after tomorrow/);
   });
 });
 

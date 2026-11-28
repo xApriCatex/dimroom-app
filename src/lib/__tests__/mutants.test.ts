@@ -209,7 +209,7 @@ describe('restoring a backup', () => {
     ['an empty row', o => { (o.entries as unknown[]).push(null); }],
     ['a row that is text', o => { (o.tags as unknown[]).push('Nausea'); }],
     ['a row with no id', o => { delete row(o, 'medicines').id; }],
-    ['a medicine with a blank name', o => { row(o, 'medicines').name = ' '; }],
+    ['a medicine whose name is not text', o => { row(o, 'medicines').name = 5; }], // a blank one is filled in (Codex read of 1.0.1, 1)
     ['a limit of 0 days', o => { row(o, 'medicines').limitDays = 0; }],
     ['a limit of 32 days', o => { row(o, 'medicines').limitDays = 32; }],
     ['a limit of 2.5 days', o => { row(o, 'medicines').limitDays = 2.5; }],
@@ -221,7 +221,7 @@ describe('restoring a backup', () => {
     ['a rating whose date is a number', o => { row(o, 'entries', 1).day = 20260613; }],
     ['a rating whose date is short', o => { row(o, 'entries', 1).day = '2026-6-13'; }],
     ['a start that is text', o => { row(o, 'entries').startAt = String(T); }],
-    ['a start in 1970', o => { row(o, 'entries').startAt = 0; }],
+    ['a start before the year 1000', o => { row(o, 'entries').startAt = Date.UTC(999, 0); }], // 1970 is a real date 1.0 allowed (1.0.1 read, 2)
     ['a start far in the future', o => { row(o, 'entries').startAt = 1e30; }],
     ['an end before the start', o => { row(o, 'entries').endAt = T - 1; }],
     ['an end that is text', o => { row(o, 'entries').endAt = 'later'; }],

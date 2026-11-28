@@ -193,7 +193,7 @@ describe('backup files', () => {
     ['a daily rating with no real date', { entries: [{ ...good.entries[1], day: 'yesterday' }] }],
     ['an attack rated None', { entries: [{ ...good.entries[0], severity: 0 }] }],
     ['notes that are a number', { entries: [{ ...good.entries[0], notes: 5 }] }],
-    ['a medicine with a blank name', { medicines: [{ ...good.medicines[0], name: '  ' }, good.medicines[1]] }],
+    ['a medicine whose name is not text', { medicines: [{ ...good.medicines[0], name: 7 }, good.medicines[1]] }], // a blank one is filled in (Codex read of 1.0.1, 1)
     ['a limit of 40 days a month', { medicines: [{ ...good.medicines[0], limitDays: 40 }, good.medicines[1]] }],
   ])('fix: refuses a damaged backup (%s)', (_, change) => {
     expect(() => fromBackup(JSON.stringify({ ...good, ...change }))).toThrow('damaged');

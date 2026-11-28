@@ -42,7 +42,7 @@ Later (needs a development build or the paid Apple account; see `PLAYBOOK-build.
 - Reminders the user turns on; Apple Health cycle data; Apple Watch; Android.
 - Patterns over months (triggers, times of day, cycle).
 
-Out (never): iCloud backup (App Review 5.1.3(ii) may forbid health data in iCloud; the backup file replaces it), weather or pressure forecasts, attack prediction, diagnosis, automatic sleep tracking, community or social features.
+Out (never): an iCloud sync or iCloud backup feature of Dimroom's own (App Review 5.1.3(ii) may forbid health data in iCloud; the backup file replaces it; the phone's own device backup may still include the diary, as Settings and the privacy page say), weather or pressure forecasts, attack prediction, diagnosis, automatic sleep tracking, community or social features.
 
 ## Screens
 1. **Today** (home)
