@@ -103,7 +103,7 @@ const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;
 const SHADE = ['#ffffff', '#d9dde6', '#8e9ab3', '#2f3d5c'];
 const SEV_WORD = ['None', 'Mild', 'Moderate', 'Severe'];
 const dayFmt = new Intl.DateTimeFormat(undefined, { calendar: 'gregory', weekday: 'short', day: '2-digit', month: 'short' });
-const dateFmt = new Intl.DateTimeFormat(undefined, { calendar: 'gregory', day: '2-digit', month: 'short', year: 'numeric' });
+export const dateFmt = new Intl.DateTimeFormat(undefined, { calendar: 'gregory', day: '2-digit', month: 'short', year: 'numeric' });
 const timeFmt = new Intl.DateTimeFormat(undefined, { calendar: 'gregory', hour: 'numeric', minute: '2-digit' });
 
 /** Two A4 pages of plain, printable HTML (light, even though the app is dark: doctors print it). */

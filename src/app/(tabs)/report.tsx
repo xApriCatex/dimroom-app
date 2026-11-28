@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { notify } from '@/components/confirm';
 import { Button, Chip, Chips, Field, H2, Muted, Screen, Stats, Title } from '@/components/ui';
 import { plusNow, usePlus } from '@/lib/plus';
-import { reportData, reportHtml } from '@/lib/report';
+import { dateFmt, reportData, reportHtml } from '@/lib/report';
 import { sharePdf } from '@/lib/share';
 import { getData, readyToExport, setSetting, useData, useNow } from '@/lib/store';
 
@@ -54,6 +54,9 @@ export default function Report() {
         [r.attacks.length, r.attacks.length === 1 ? 'attack' : 'attacks'],
         [r.medicineDaysPerMonth, 'medicine days a month'],
       ]} />
+      {r.rateDays < r.days && (
+        <Muted>{`Your diary starts ${dateFmt.format(r.rateFrom)}, so the monthly figures cover those ${r.rateDays} days.`}</Muted>
+      )}
 
       <H2>Notes for the appointment</H2>
       <Field multiline placeholder="Questions for your doctor, what you've noticed, what you'd like to try" value={d.settings.reportNotes}
