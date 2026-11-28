@@ -38,7 +38,7 @@ export default function Medicines() {
             <Field style={{ width: 80, textAlign: 'center' }} keyboardType="number-pad" placeholder="-"
               value={typed[m.id]?.t ?? (m.limitDays ? String(m.limitDays) : '')}
               onChangeText={t => {
-                const before = typed[m.id]?.before ?? m.limitDays;
+                const before = m.id in typed ? typed[m.id].before : m.limitDays; // null (no limit) is a value too (re-read)
                 setTyped(x => ({ ...x, [m.id]: { t, before } }));
                 const v = readLimit(t);
                 const next = v === undefined ? before : v;

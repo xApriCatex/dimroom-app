@@ -11,10 +11,11 @@ on:
 
 jobs:
   robot:
-    # Xcode 26 (Expo's image for SDK 57). Built with Xcode 27, SDK 57's app stops at launch on iOS 27: Apple now
-    # requires the scene lifecycle, which only SDK 58 adopts. Move to xcode-27 together with the SDK 58 upgrade.
+    # Xcode 26 (Expo's image for SDK 57). Built with Xcode 27, Dimroom stops at launch on iOS 27: Apple now requires
+    # the scene lifecycle, which Dimroom has not switched on (SDK 58, or SDK 57's opt-in in expo-build-properties).
+    # Move to xcode-27 only together with that switch, proven by a robot run.
     runs-on: macos-26
-    timeout-minutes: 35  # paid Mac minutes: measured runs 5-21 min; a hung run stops here
+    timeout-minutes: 50  # measured runs 5-25 min, plus up to 10 for a slow first robot start; a hung run stops here
     env:
       CI: "1"
     steps:
@@ -72,7 +73,15 @@ jobs:
           maestro --version
           cat sim-app/BUILT-FROM.txt
           APP=$(ls -d sim-app/*.app | head -1)
-          bash e2e/run.sh "$APP" e2e-out
+          # One second try, only when run.sh says the simulator itself died (exit 75); the first try's files are kept.
+          set +e; bash e2e/run.sh "$APP" e2e-out; CODE=$?; set -e
+          if [ $CODE -eq 75 ]; then
+            echo "::warning::The simulator died during the robot run; trying once more on a wiped phone"
+            mv e2e-out e2e-out-simulator-died
+            E2E_ERASE=1 bash e2e/run.sh "$APP" e2e-out
+          else
+            exit $CODE
+          fi
 
       - name: Keep the screenshots and logs
         if: always()
@@ -83,4 +92,5 @@ jobs:
           if-no-files-found: ignore
           path: |
             e2e-out
+            e2e-out-simulator-died
             ${{ runner.temp }}/xcodebuild-sim.log

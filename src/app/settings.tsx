@@ -62,7 +62,9 @@ export default function Settings() {
   const wipe = async () => {
     if (!(await confirm('Delete everything?', `This removes all ${n} entries, your medicines and notes from this phone. Save a backup first if you might want them.`, 'Continue'))) return;
     if (!(await confirm('Are you sure?', 'This cannot be undone.', 'Delete everything'))) return;
-    oweCleanup(); // before the diary goes, so a clean-up cut short is finished at the next launch (finding 3)
+    // Before the diary goes, so a clean-up cut short is finished at the next launch (finding 3). If the note can't be
+    // written, the files are cleared first instead, so no closing of the app can leave them behind (re-read).
+    if (!oweCleanup()) clearFiles();
     if (!deleteEverything()) {
       settleCleanup();
       notify("Couldn't delete", "Dimroom couldn't write to this phone's storage, so nothing was deleted. Your diary is as it was.");

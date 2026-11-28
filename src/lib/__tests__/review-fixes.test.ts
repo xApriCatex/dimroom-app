@@ -50,7 +50,7 @@ describe('rule 41k: a restore applies the same date rules as entering by hand', 
   const dayEntry = (day: string): Entry => ({ id: 'd' + day, kind: 'day', startAt: at(+day.slice(0, 4), +day.slice(5, 7), 1), endAt: null, severity: 1, day, notes: '', tags: [], createdAt: 1, updatedAt: 1 });
   const file = (entries: Entry[], doses: Data['doses'] = []) => toBackup(data({ entries, doses, medicines: [{ id: 'm', name: 'Ibuprofen', limitDays: null, hidden: false, sort: 0 }] }));
   test('an attack starting the day after tomorrow is refused in plain words (rule 43cn: tomorrow is allowed)', () => {
-    expect(() => fromBackup(file([attack('a', at(2026, 11, 9, 10), 1)]), now)).toThrow(/1 entry dated after tomorrow \(2026-11-08\)/);
+    expect(() => fromBackup(file([attack('a', at(2026, 11, 9, 10), 1)]), now)).toThrow(/1 entry dated after tomorrow \(2026-11-08; a daily rating may be dated up to 2026-11-09\)/);
   });
   test('a dose taken next week is refused', () => {
     expect(() => fromBackup(file([attack('a', at(2026, 11, 1), 1)], [{ id: 'x', medicineId: 'm', takenAt: at(2026, 11, 14), entryId: null, relief: null }]), now)).toThrow(/after tomorrow/);

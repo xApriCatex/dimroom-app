@@ -7,7 +7,7 @@ import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View } from '
 import { EntryRow, fmtDay, fmtTime, openEntry } from '@/components/entry-row';
 import { Body, Button, Card, Chip, Chips, H2, HEADING_MAX, Muted, Screen, Stats } from '@/components/ui';
 import { dailyRating, dateKey, duration, medicineDays, monthSummary, ongoing } from '@/lib/model';
-import { usePlus } from '@/lib/plus';
+import { plusNow, usePlus } from '@/lib/plus';
 import { askIfCalm, rateDue } from '@/lib/rate';
 import { endAttack, getData, isSaved, rateToday, retryPending, setSetting, undoDelete, updateEntry, useData, useNow, useRecentlyDeleted, useSavingIsOff, useUnsaved } from '@/lib/store';
 import { C, F, SEV, SEV_NAME, SEV_TEXT } from '@/theme';
@@ -80,7 +80,7 @@ export default function Today() {
           <Chips>
             {[0, 1, 2, 3].map(s => (
               <Chip key={s} flex label={SEV_NAME[s]} on={rating?.severity === s} bg={SEV[s] === SEV[0] ? C.accent : SEV[s]} color={s === 0 ? C.accentText : SEV_TEXT[s]}
-                onPress={() => rateToday(s)} /* QA C1: the day at the tap, never the day the screen last drew */ />
+                onPress={() => { if (plusNow()) rateToday(s); }} /* QA C1: the day at the tap; Plus at the tap too (1.0.1 re-read) */ />
             ))}
           </Chips>
         </Card>

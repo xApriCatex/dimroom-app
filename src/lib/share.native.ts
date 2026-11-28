@@ -60,13 +60,25 @@ function stillWanted(mine: number, file: File): boolean {
   return AppState.currentState === 'active';
 }
 
+// Rule 43fc: a print the phone never finishes is given up on after a minute (the report screen says "Couldn't make the
+// report", with Try again), and a PDF that turns up after that is deleted, never shared.
+const PRINT_MS = 60_000;
+async function printWithin(o: Parameters<typeof Print.printToFileAsync>[0]) {
+  const job = Print.printToFileAsync(o);
+  let t: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>(ok => { t = setTimeout(() => ok(null), PRINT_MS); });
+  const r = await Promise.race([job, late]).finally(() => clearTimeout(t));
+  if (r) return r;
+  job.then(x => { remove(new File(x.uri)); noteOwed(); }, () => {});
+  throw new Error('The report took too long to make.');
+}
+
 /** allowed is asked again once the PDF is made, just before the share sheet (QA H9): a report that needs Plus is not
  *  shared, and not kept, if Plus ended while it was printing. */
 export async function sharePdf(html: string, name: string, allowed: () => boolean) {
   retry();
   const mine = wipes;
-  const { uri } = await Print.printToFileAsync({ html, width: 595, height: 842 });
-  const made = new File(uri);
+  const made = new File((await printWithin({ html, width: 595, height: 842 })).uri);
   // Checked before anything else is touched: a report from before a wipe must not delete or replace a newer one.
   if (mine !== wipes) { remove(made); noteOwed(); return; }
   // Re-read #5: Plus is asked first, so a report no longer allowed is deleted even if the person has left the app.
@@ -97,9 +109,10 @@ export async function shareText(text: string, name: string, mimeType: string) {
 }
 
 /** Codex read of 1.0.1, finding 3: Delete everything notes the clean-up on disk before the diary goes, so an app
- *  closed after the diary is deleted but before its cached reports are still finishes at the next launch. */
-export function oweCleanup() {
-  try { if (!owed().exists) owed().create(); } catch {}
+ *  closed after the diary is deleted but before its cached reports are still finishes at the next launch. Says whether the
+ *  note is on disk; if it is not, the caller clears the files before the diary goes instead (re-read). */
+export function oweCleanup(): boolean {
+  try { if (!owed().exists) owed().create(); return owed().exists; } catch { return false; }
 }
 /** The diary was not deleted after all: the note goes back to what is really owed. */
 export function settleCleanup() {

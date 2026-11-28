@@ -240,3 +240,19 @@ test('re-read #5: Plus ended while printing and the person has left the app: the
   expect(mockShareAsync).not.toHaveBeenCalled();
   expect([...mockDisk]).toEqual([]);
 });
+
+test('rule 43fc: a report the phone never finishes printing is given up on, and a PDF that turns up later is deleted', async () => {
+  jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
+  try {
+    const making = share.sharePdf('<p>diary</p>', 'Dimroom report.pdf', yes);
+    const said = expect(making).rejects.toThrow(/too long/);
+    await jest.advanceTimersByTimeAsync(61_000);
+    await said;
+    mockPrints[0](); // the print finishes after all
+    await new Promise(r => setImmediate(r));
+    expect(mockShareAsync).not.toHaveBeenCalled();
+    expect([...mockDisk].filter(u => u.endsWith('.pdf'))).toEqual([]);
+  } finally {
+    jest.useRealTimers();
+  }
+});

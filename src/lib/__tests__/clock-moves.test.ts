@@ -60,3 +60,6 @@ test('clock moved forward past midnight while an attack runs: it touches both da
   jest.setSystemTime(later);
   expect(daysTouched(s.getData().entries.find(e => e.id === live.id)!, later)).toEqual(['2026-11-20', '2026-11-21']);
 });
+
+// Rule 43fj: every spy (the AppState stand-ins above) is taken back after each test.
+afterEach(() => jest.restoreAllMocks());

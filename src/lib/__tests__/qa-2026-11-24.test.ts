@@ -340,3 +340,6 @@ describe('Dimroom Plus', () => {
     expect(plus.plusNow()).toBe(false);
   });
 });
+
+// Rule 43fj: every spy (the AppState stand-ins above) is taken back after each test.
+afterEach(() => jest.restoreAllMocks());

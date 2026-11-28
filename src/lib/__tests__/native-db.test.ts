@@ -241,3 +241,6 @@ describe.each(['medicine', 'setting'])('a restore refused at the %s write, after
     expect(load().loadAll().entries.map(e => [e.id, e.notes])).toEqual([['e9', 'restored note']]);
   });
 });
+
+// Rule 43fj: every spy (the AppState stand-ins above) is taken back after each test.
+afterEach(() => jest.restoreAllMocks());

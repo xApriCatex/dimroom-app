@@ -42,7 +42,7 @@ export function readBackup(text: string, now = Date.now()): { data: Data; filled
   // Rule 43cs: a number wider than its field is refused, never narrowed: a list place is a whole number the phone can store,
   // and a bookkeeping time is a real date (a missing one is filled in from the start time, below).
   const optSort = (v: unknown) => v === undefined || (Number.isSafeInteger(v) && (v as number) >= 0 && (v as number) < 1e9);
-  const optTime = (v: unknown) => v === undefined || (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v < Date.UTC(2200, 0));
+  const optTime = (v: unknown) => v === undefined || (typeof v === 'number' && v >= OLDEST && v < Date.UTC(2200, 0)); // re-read: as early as the start it is filled from
   if (o.version !== 1 || (o.settings !== undefined && (typeof o.settings !== 'object' || o.settings === null))) damaged();
   // A setting of the wrong kind (a report period of "abc") would stop screens from opening, so it is damage too.
   const st = (o.settings ?? {}) as Record<string, unknown>;
@@ -75,7 +75,7 @@ export function readBackup(text: string, now = Date.now()): { data: Data; filled
   const late = (v: unknown) => typeof v === 'number' && v >= limit;
   const future = entries.filter(e => late(e.startAt) || late(e.endAt) || (e.kind === 'day' && (e.day as string) > lastDay)).length
     + (o.doses as Record<string, unknown>[]).filter(x => late(x.takenAt)).length;
-  if (future) throw new Error(`That backup has ${future} ${future === 1 ? 'entry' : 'entries'} dated after tomorrow (${dateKey(tomorrow)}), which Dimroom doesn't allow, so it wasn't restored. Check the date on this phone. Nothing was changed.`);
+  if (future) throw new Error(`That backup has ${future} ${future === 1 ? 'entry' : 'entries'} dated after tomorrow (${dateKey(tomorrow)}; a daily rating may be dated up to ${lastDay}), which Dimroom doesn't allow, so it wasn't restored. Check the date on this phone. Nothing was changed.`);
   // Optional fields an older or hand-edited file left out get the values the app itself would write, and each one is counted.
   let filled = 0;
   const missing = (r: Record<string, unknown>, keys: string[]) => { filled += keys.filter(k => r[k] === undefined).length; };

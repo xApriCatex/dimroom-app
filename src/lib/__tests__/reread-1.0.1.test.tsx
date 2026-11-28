@@ -6,14 +6,15 @@ import { spawnSync } from 'child_process';
 import { join } from 'path';
 
 import { readBackup, toBackup } from '../backup';
-import { DEFAULT_SETTINGS, type Entry } from '../model';
+import { daysTouched, DEFAULT_SETTINGS, type Entry } from '../model';
 
 const OLD = new Date(1989, 5, 14, 9).getTime(); // an attack backdated to 1989, which 1.0 allowed
 const old: Entry = { id: 'old', kind: 'attack', startAt: OLD, endAt: OLD + 3_600_000, severity: 2, day: null, notes: '', tags: [], createdAt: OLD, updatedAt: OLD };
 const oldDay: Entry = { id: 'oldday', kind: 'day', startAt: new Date(1989, 5, 20, 12).getTime(), endAt: null, severity: 1, day: '1989-06-20', notes: '', tags: [], createdAt: OLD, updatedAt: OLD };
-const mockInitial = () => ({ entries: [old, oldDay], medicines: [{ id: 'm', name: 'Ibuprofen', limitDays: 10, hidden: false, sort: 0 }], doses: [], tags: [],
+const mockInitial = () => ({ entries: [old, oldDay], medicines: [{ id: 'm', name: 'Ibuprofen', limitDays: 10, hidden: false, sort: 0 }, { id: 'n', name: 'Naproxen', limitDays: null, hidden: false, sort: 1 }], doses: [], tags: [],
   settings: { onboarded: true, dailyMode: true, haptics: false, reportNotes: '', reportMonths: 3 } });
 const mockOrder: string[] = [];
+const mockNote = { written: true };
 jest.mock('../db', () => ({
   loadAll: () => mockInitial(),
   put: () => {}, del: () => {}, putSetting: () => {}, batch: () => {}, replaceAll: () => { mockOrder.push('delete'); }, repairs: () => 0,
@@ -26,10 +27,10 @@ jest.mock('react-native-safe-area-context', () => require('react-native-safe-are
 jest.mock('@/components/confirm', () => ({ notify: () => {}, confirm: () => Promise.resolve(true) }));
 jest.mock('@/lib/plus', () => ({
   usePlus: () => ({ has: true, status: 'plus', offers: [], busy: false, error: null, checkError: null }),
-  loadOffers: () => {}, checkAgain: () => {}, buyPlus: () => {}, restorePlus: async () => 'none', manageSubscription: () => {},
+  plusNow: () => true, loadOffers: () => {}, checkAgain: () => {}, buyPlus: () => {}, restorePlus: async () => 'none', manageSubscription: () => {},
 }));
 jest.mock('@/lib/share', () => ({
-  oweCleanup: () => { mockOrder.push('owe'); }, clearFiles: () => { mockOrder.push('clear'); }, settleCleanup: () => {},
+  oweCleanup: () => { mockOrder.push('owe'); return mockNote.written; }, clearFiles: () => { mockOrder.push('clear'); }, settleCleanup: () => {},
   pickText: async () => null, shareText: async () => {}, sharePdf: async () => {},
 }));
 
@@ -116,6 +117,14 @@ describe('finding 8: typing an out-of-range limit digit by digit never leaves pa
     expect(store.getData().medicines[0].limitDays).toBe(10);
     expect(r.getByText(/The limit is still 10 days\./)).toBeTruthy();
   });
+
+  it('re-read: "32" typed into an empty limit leaves it empty, not 3', async () => {
+    const r = await render(<Medicines />);
+    const box = () => r.getByLabelText('Monthly limit in days for Naproxen');
+    await fireEvent.changeText(box(), '3');
+    await fireEvent.changeText(box(), '32');
+    expect(store.getData().medicines.find(m => m.id === 'n')?.limitDays).toBeNull();
+  });
 });
 
 describe('finding 9: a clock change at midnight does not drop a headache day', () => {
@@ -141,6 +150,27 @@ describe('finding 11: a subscriber still has the Terms of Use link', () => {
   });
 });
 
+describe('re-read of the fixes', () => {
+  it('a damaged time never freezes the day count', () => {
+    const at = new Date(2026, 10, 1, 9).getTime();
+    expect(daysTouched({ ...old, startAt: NaN }, NOW)).toEqual([]);
+    expect(daysTouched({ ...old, startAt: at, endAt: NaN }, NOW)).toEqual(['2026-11-01']);
+  });
+
+  it('a 1960 attack with no bookkeeping times restores, and its own re-export restores again', () => {
+    const t = new Date(1960, 4, 2, 9).getTime();
+    const file = JSON.stringify({ format: 'dimroom-backup', version: 1, entries: [{ id: 'a', kind: 'attack', startAt: t, endAt: t + 3_600_000, severity: 2, tags: [] }],
+      medicines: [], doses: [], tags: [], settings: {} });
+    const once = readBackup(file, NOW).data;
+    expect(readBackup(toBackup(once), NOW).data.entries[0].createdAt).toBe(t);
+  });
+
+  it('the refusal names the last date a daily rating may have, not only tomorrow', () => {
+    const rating = toBackup({ entries: [{ ...oldDay, id: 'r', day: '2026-12-01', startAt: NOW, createdAt: NOW, updatedAt: NOW }], medicines: [], doses: [], tags: [], settings: DEFAULT_SETTINGS });
+    expect(() => readBackup(rating, NOW)).toThrow(/2026-11-29; a daily rating may be dated up to 2026-11-30/);
+  });
+});
+
 // Last: it deletes the diary the tests above use.
 describe('finding 3: Delete everything notes the clean-up before the diary is deleted', () => {
   it('owes the clean-up first, then deletes, then clears the files', async () => {
@@ -148,5 +178,13 @@ describe('finding 3: Delete everything notes the clean-up before the diary is de
     const r = await render(<Settings />);
     await act(async () => fireEvent.press(r.getByLabelText('Delete everything')));
     expect(mockOrder).toEqual(['owe', 'delete', 'clear']);
+  });
+
+  it('re-read: if the note cannot be written, the files are cleared before the diary goes', async () => {
+    mockOrder.length = 0;
+    mockNote.written = false;
+    const r = await render(<Settings />);
+    await act(async () => fireEvent.press(r.getByLabelText('Delete everything')));
+    expect(mockOrder.slice(0, 3)).toEqual(['owe', 'clear', 'delete']);
   });
 });

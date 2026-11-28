@@ -72,7 +72,11 @@ export function startOfNextDay(ms: number): number {
 /** Every local date an entry touches. An attack from 22:00 to 03:00 touches two days. */
 export function daysTouched(e: Entry, now: number): string[] {
   if (e.kind === 'day') return e.day ? [e.day] : [];
-  const end = Math.max(e.endAt ?? now, e.startAt);
+  // Codex re-read of 1.0.1: a time that is not a number (a damaged row) touches no day, and an end that is not one counts
+  // as the start, so the loop below always ends instead of freezing the calendar or the report.
+  if (!Number.isFinite(e.startAt)) return [];
+  const stop = e.endAt ?? now;
+  const end = Number.isFinite(stop) ? Math.max(stop, e.startAt) : e.startAt;
   const keys: string[] = [];
   const s = new Date(e.startAt);
   // An attack that ends exactly when a day begins (22:00 to 00:00) does not touch that day; the first day always counts.

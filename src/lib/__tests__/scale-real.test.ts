@@ -115,3 +115,6 @@ test('ten years of a heavy diary: opening, the calendar, the report, the exports
   expect(times.backup).toBeLessThan(1500);
   expect(times.oneMore).toBeLessThan(200);
 });
+
+// Rule 43fj: every spy (the AppState stand-ins above) is taken back after each test.
+afterEach(() => jest.restoreAllMocks());

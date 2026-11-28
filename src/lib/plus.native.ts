@@ -55,24 +55,39 @@ const KEPT = 'plusUntil';
 let forget = false; // a "not subscribed" that could not be written down yet: nothing kept counts until it is
 let until: number | null = null; // the end of the paid period behind the Plus on screen, in memory even if not written down
 const inPeriod = (now = Date.now()) => until === null || now < until;
+// Codex re-read of 1.0.1: the moment the paid period ends, every screen showing Plus redraws as free and a check is asked
+// for, so nothing waits for the next tap or the hourly check. A long period is waited out in steps (timers top out at 24 days).
+let ending: ReturnType<typeof setTimeout> | undefined;
+function watchEnd() {
+  clearTimeout(ending);
+  if (until === null) return;
+  const ms = until - Date.now();
+  ending = setTimeout(() => { if (inPeriod()) return watchEnd(); set({}); void refreshPlus(); }, Math.max(0, Math.min(ms + 1000, 2_000_000_000)));
+}
 /** 'valid' while the kept answer's paid period runs, 'ended' once it has (or the clock is before the answer), 'none'
  *  when nothing is kept. */
 function kept(now = Date.now()): 'valid' | 'ended' | 'none' {
-  if (forget) return 'none';
+  if (forget) {
+    // A "not subscribed" that could not be written down is tried again at every read, so it never waits for a restart.
+    try { db.writeMeta(KEPT, null); forget = false; } catch {}
+    return 'none';
+  }
   try {
     const v = JSON.parse(db.readMeta(KEPT) ?? 'null') as { at?: unknown; until?: unknown } | null;
     if (!v || typeof v.at !== 'number' || typeof v.until !== 'number') return 'none';
-    if (v.at <= now && now < v.until) { until = v.until; return 'valid'; }
+    if (v.at <= now && now < v.until) { until = v.until; watchEnd(); return 'valid'; }
     return 'ended';
   } catch { return 'none'; }
 }
 function keep(subs: { expirationDateIOS?: number | null }[] | null) {
   until = null;
+  watchEnd();
   try {
     if (!subs) { db.writeMeta(KEPT, null); forget = false; return; }
     const now = Date.now();
     const ends = subs.map(s => s.expirationDateIOS).filter((n): n is number => typeof n === 'number' && n > now);
     until = ends.length ? Math.max(...ends) : now + 86_400_000;
+    watchEnd();
     db.writeMeta(KEPT, JSON.stringify({ at: now, until }));
     forget = false;
   } catch {
@@ -142,6 +157,7 @@ async function check(): Promise<Answer> {
 
 let started = false;
 let listening = false;
+let restoring = false; // its own flag: a purchase finishing meanwhile must not let a second Restore start (re-read)
 
 export async function startPlus() {
   if (!iap || started) return;
@@ -155,14 +171,14 @@ export async function startPlus() {
       bought = kit.purchaseUpdatedListener(async p => {
         if (!SKUS.includes(p.productId)) return;
         asked++; // a purchase just landed: any check asked before it is out of date (rule 41b)
-        try { await kit.finishTransaction({ purchase: p, isConsumable: false }); } catch {}
+        try { await within(kit.finishTransaction({ purchase: p, isConsumable: false }), ASK_MS); } catch {}
         await refreshPlus();
         buyFailed = false;
-        set({ busy: false, error: null });
+        set({ busy: restoring, error: null }); // a Restore still out keeps the screen busy (re-read)
       });
       kit.purchaseErrorListener(e => {
         buyFailed = e.code !== kit.ErrorCode.UserCancelled;
-        set({ busy: false, error: buyFailed ? e.message : null });
+        set({ busy: restoring, error: buyFailed ? e.message : null });
       });
     } catch {
       // Half registered (the first listener took, the second failed): take the first back, or each retry adds another.
@@ -231,7 +247,7 @@ export async function buyPlus(sku: string) {
     // (QA M3); a cancel stays quiet.
     const cancelled = (e as { code?: unknown } | null)?.code === iap.ErrorCode.UserCancelled;
     buyFailed = !cancelled;
-    set({ busy: false, error: cancelled ? null : "The App Store couldn't start the purchase. Nothing was charged. Try again." });
+    set({ busy: restoring, error: cancelled ? null : "The App Store couldn't start the purchase. Nothing was charged. Try again." });
   }
 }
 
@@ -239,13 +255,19 @@ export async function buyPlus(sku: string) {
  *  "nothing to restore" (APP-CHECKLIST rule 9); a working check that finds Plus wins either way. */
 export async function restorePlus(): Promise<'plus' | 'none' | 'failed' | 'busy'> {
   if (!iap) return __DEV__ ? 'plus' : 'failed';
-  if (state.busy) return 'busy'; // finding 5: a second tap while one is out starts nothing
+  if (state.busy || restoring) return 'busy'; // finding 5: a second tap while one is out starts nothing
+  restoring = true;
   set({ busy: true, error: null });
   let synced = true;
-  try { await within(iap.restorePurchases(), RESTORE_MS); } catch { synced = false; }
-  void refreshPlus();
-  const answer = await settled();
-  set({ busy: false });
+  let answer: Answer;
+  try {
+    try { await within(iap.restorePurchases(), RESTORE_MS); } catch { synced = false; }
+    void refreshPlus();
+    answer = await settled();
+  } finally {
+    restoring = false;
+    set({ busy: false });
+  }
   // "Nothing to restore" only when Apple both synced and answered, in the newest check, with no subscription.
   if (answer === 'failed') return 'failed';
   if (answer === 'plus') return 'plus';

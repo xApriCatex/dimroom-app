@@ -236,3 +236,6 @@ test('a subscriber whose Restore worked keeps Plus when a later reconnect fails 
   await appState('active'); // back to the app, the reconnect fails again
   expect(peek()).toMatchObject({ status: 'plus', has: true });
 });
+
+// Rule 43fj: every spy (the AppState stand-ins above) is taken back after each test.
+afterEach(() => jest.restoreAllMocks());

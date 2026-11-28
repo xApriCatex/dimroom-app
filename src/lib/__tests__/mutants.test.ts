@@ -242,7 +242,7 @@ describe('restoring a backup', () => {
 
   test('anything dated after tomorrow is refused, with the exact count (rule 43cn: tomorrow is allowed for time zones)', () => {
     const endOfToday = M.startOfDay(NOW) + 2 * M.DAY; // the end of tomorrow, the limit since rule 43cn
-    const future = (n: number) => `That backup has ${n} ${n === 1 ? 'entry' : 'entries'} dated after tomorrow (2026-06-16)`;
+    const future = (n: number) => `That backup has ${n} ${n === 1 ? 'entry' : 'entries'} dated after tomorrow (2026-06-16; a daily rating may be dated up to 2026-06-17)`;
     expect(() => read(o => { row(o, 'entries').startAt = endOfToday; row(o, 'entries').endAt = endOfToday + H; row(o, 'doses').takenAt = endOfToday; })).toThrow(future(2));
     // started tomorrow, ends the day after
     expect(() => read(o => { row(o, 'entries').startAt = endOfToday - H; row(o, 'entries').endAt = endOfToday + H; })).toThrow(future(1));
