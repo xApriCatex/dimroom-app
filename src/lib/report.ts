@@ -2,7 +2,7 @@
 import { type Data, dateKey, daySeverities, duration, type Entry, HOUR, RELIEF_NAME } from './model';
 
 export type ReportData = {
-  from: number; to: number; days: number;
+  from: number; to: number; days: number; rateFrom: number; rateDays: number;
   headacheDaysPerMonth: number; severeDaysPerMonth: number; medicineDaysPerMonth: number;
   attacks: Entry[]; medianHours: number | null;
   months: { label: string; key: string; days: number; headache: number; severe: number; medicine: number; longestH: number }[];
@@ -28,7 +28,13 @@ export function reportData(d: Data, months: number, now: number): ReportData {
   const from = fromDate.getTime(), to = now;
   const monthCount = (end.getFullYear() - fromDate.getFullYear()) * 12 + end.getMonth() - fromDate.getMonth() + 1;
   const days = Math.round((new Date(end.getFullYear(), end.getMonth(), end.getDate()).getTime() - from) / 86_400_000) + 1; // whole dates, so the time of day doesn't change it
-  const perMonth = (n: number) => +(n / (days / 30.44)).toFixed(1);
+  // Rates are worked out over the days the diary covers: a diary started last week is not averaged over 3 months
+  // (UX review 2026-11-28). The first entry or dose inside the period starts it; none yet, the whole period.
+  const firstAt = Math.min(...d.entries.map(e => e.startAt), ...d.doses.map(x => x.takenAt));
+  const firstDay = Number.isFinite(firstAt) ? new Date(new Date(firstAt).getFullYear(), new Date(firstAt).getMonth(), new Date(firstAt).getDate()).getTime() : from;
+  const rateFrom = Math.max(from, Math.min(firstDay, to));
+  const rateDays = Math.round((new Date(end.getFullYear(), end.getMonth(), end.getDate()).getTime() - rateFrom) / 86_400_000) + 1;
+  const perMonth = (n: number) => +(n / (rateDays / 30.44)).toFixed(1);
   const inKey = (k: string) => k >= dateKey(from) && k <= dateKey(to);
   const sev = daySeverities(d.entries, now);
   const doses = d.doses.filter(x => x.takenAt >= from && x.takenAt <= to);
@@ -84,7 +90,7 @@ export function reportData(d: Data, months: number, now: number): ReportData {
   };
 
   return {
-    from, to, days,
+    from, to, days, rateFrom, rateDays,
     headacheDaysPerMonth: perMonth(hd.length), severeDaysPerMonth: perMonth(hd.filter(([, s]) => s === 3).length),
     medicineDaysPerMonth: perMonth(medDays.size), attacks,
     medianHours: lens.length ? (lens[Math.floor((lens.length - 1) / 2)] + lens[Math.floor(lens.length / 2)]) / 2 : null,
@@ -102,7 +108,8 @@ const timeFmt = new Intl.DateTimeFormat(undefined, { calendar: 'gregory', hour: 
 
 /** Two A4 pages of plain, printable HTML (light, even though the app is dark: doctors print it). */
 export function reportHtml(d: Data, r: ReportData, notes: string): string {
-  const period = `${dateFmt.format(r.from)} to ${dateFmt.format(r.to)} (${r.days} days)`;
+  const period = `${dateFmt.format(r.from)} to ${dateFmt.format(r.to)} (${r.days} days)` +
+    (r.rateDays < r.days ? `. Diary started ${dateFmt.format(r.rateFrom)}: monthly figures cover those ${r.rateDays} days` : '');
   const stats = [
     [r.headacheDaysPerMonth, 'headache days a month'], [r.severeDaysPerMonth, 'severe days a month'],
     [r.attacks.length, r.medianHours !== null ? `attacks, median ${duration(r.medianHours * HOUR)}` : 'attacks'],
