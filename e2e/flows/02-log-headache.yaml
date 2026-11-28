@@ -41,7 +41,8 @@ name: Log a headache, add medicine and a note, end it
 - tapOn:
     id: "entry-notes"
 - inputText: "Quorvane flicker"
-- hideKeyboard
+# A tap on the heading above closes the keyboard, as a person would.
+- tapOn: "Notes"
 - takeScreenshot: 06-entry-details
 - scrollUntilVisible:
     element: "Done"

@@ -20,7 +20,8 @@ name: Medicine limit saved, its count on Today is Plus
 - assertVisible: ".*The count on Today is part of Plus\\..*"
 - tapOn: "Monthly limit in days for Sumatriptan 50 mg"
 - inputText: "10"
-- hideKeyboard
+# The number pad has no Done key: a tap on the words above closes it, as a person would.
+- tapOn: "Add the medicines you take for headaches\\..*"
 - takeScreenshot: 09-medicine-limit
 # Back to Today: no count shown without Plus, and the headache still listed.
 - launchApp
