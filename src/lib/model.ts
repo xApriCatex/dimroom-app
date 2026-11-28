@@ -36,6 +36,13 @@ export const FIRST_DAY = '1990-01-02';
 export const EARLIEST = new Date(1990, 0, 2).getTime();
 /** A time moved up to the earliest one the app keeps. */
 export const notBeforeEarliest = (ms: number) => Math.max(EARLIEST, ms);
+/** The earliest time a picker offers: never before EARLIEST (42s), unless the time it shows, or the start it follows,
+ *  is older (an attack 1.0 let someone date before 1990; Codex read of 1.0.1, finding 2): then that, so the store and
+ *  the picker agree and the old time can still be shown and kept. */
+export function lowestTime(value: number, min?: number): number {
+  const floor = Math.min(EARLIEST, value, min ?? Infinity);
+  return Math.max(min ?? floor, floor);
+}
 
 /** Local calendar date of a moment, as 'YYYY-MM-DD'. */
 export function dateKey(ms: number): string {

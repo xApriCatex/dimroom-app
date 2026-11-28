@@ -6,7 +6,7 @@ import { notify } from '@/components/confirm';
 
 import * as raw from './db';
 import {
-  type Data, dateKey, DEFAULT_SETTINGS, type Dose, type Entry, FIRST_DAY, type Medicine, newId, noonOf, notBeforeEarliest, ongoing, type Relief, SEED_SYMPTOMS, SEED_TRIGGERS,
+  type Data, dateKey, DEFAULT_SETTINGS, type Dose, EARLIEST, type Entry, FIRST_DAY, type Medicine, newId, noonOf, notBeforeEarliest, ongoing, type Relief, SEED_SYMPTOMS, SEED_TRIGGERS,
   nextSort, sameName as same, type Settings, type Tag,
 } from './model';
 import type { WriteOp } from './tables';
@@ -223,8 +223,11 @@ export function updateEntry(id: string, changes: Partial<Omit<Entry, 'id' | 'cre
   const e = data.entries.find(x => x.id === id);
   if (!e) return;
   const next = { ...e, ...changes, updatedAt: Date.now() };
-  next.startAt = notBeforeEarliest(next.startAt); // 42s: a time the backup loader would refuse is never saved
-  if (next.endAt !== null) next.endAt = notBeforeEarliest(next.endAt);
+  // 42s: a time is never moved before the first one new entries may have. Codex read of 1.0.1, finding 2: an attack 1.0
+  // let someone date before 1990 keeps its own start as the floor, so editing its notes never moves it.
+  const floor = Math.min(EARLIEST, e.startAt);
+  next.startAt = Math.max(floor, next.startAt);
+  if (next.endAt !== null) next.endAt = Math.max(floor, next.endAt);
   // A start moved past the end (typed, not picked) pulls the end along, so a length is never negative.
   if (next.kind === 'attack' && next.endAt !== null && next.endAt < next.startAt) next.endAt = next.startAt;
   putEntry(next);
@@ -242,8 +245,8 @@ export function toggleTag(entryId: string, tagId: string) {
 
 /** One rating per day; picking another rating replaces it (spec check 5). */
 export function rateDay(key: string, severity: number) {
-  if (key < FIRST_DAY) return; // 42s: a day the backup loader would refuse is never rated
   const existing = data.entries.find(e => e.kind === 'day' && e.day === key);
+  if (key < FIRST_DAY && !existing) return; // 42s: no new rating before the first day; one 1.0 kept can still change
   if (existing) return updateEntry(existing.id, { severity });
   const now = Date.now();
   putEntry({ id: newId(), kind: 'day', startAt: noonOf(key), endAt: null, severity, day: key, notes: '', tags: [], createdAt: now, updatedAt: now });
@@ -320,7 +323,7 @@ export function updateDose(id: string, changes: Partial<{ takenAt: number; relie
   const d = data.doses.find(x => x.id === id);
   if (!d) return;
   const next = { ...d, ...changes };
-  next.takenAt = notBeforeEarliest(next.takenAt);
+  next.takenAt = Math.max(Math.min(EARLIEST, d.takenAt), next.takenAt); // as updateEntry (finding 2)
   db.put('dose', next);
   commit({ doses: data.doses.map(x => (x.id === id ? next : x)) });
 }
