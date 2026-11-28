@@ -58,6 +58,34 @@ xcrun simctl bootstatus "$UDID" -b | tail -2
 xcrun simctl install "$UDID" "$APP" || exit 1
 NAME="$(basename "$APP" .app)"
 
+# robot <seconds> <maestro arguments>: Maestro with a deadline. Run 46106855479: after the driver stopped answering,
+# Maestro printed its error and then sat for 27 minutes until the job's own limit cancelled everything. A robot still
+# running at its deadline is stopped and leaves $OUT/.hung, which counts as the driver dying (below).
+robot() {
+  local LIMIT="$1" MP WD C
+  shift
+  rm -f "$OUT/.hung"
+  maestro "$@" &
+  MP=$!
+  ( sleep "$LIMIT"
+    if kill -0 "$MP" 2>/dev/null; then
+      touch "$OUT/.hung"; pkill -TERM -P "$MP"; kill -TERM "$MP"; sleep 10; pkill -KILL -P "$MP"; kill -KILL "$MP"
+    fi ) >/dev/null 2>&1 &
+  WD=$!
+  wait "$MP"; C=$?
+  kill "$WD" 2>/dev/null; wait "$WD" 2>/dev/null
+  if [ -f "$OUT/.hung" ]; then echo "The robot was still running after $LIMIT s and was stopped."; fi
+  return $C
+}
+# Up to two warm-up starts of the robot, judged by nothing, so flow 01 meets a settled phone (see e2e/warmup.yaml).
+for TRY in 1 2; do
+  if robot 900 --device "$UDID" test "$HERE/warmup.yaml" --debug-output="$OUT/warmup-$TRY" --flatten-debug-output >"$OUT/warmup-$TRY.txt" 2>&1; then
+    echo "Robot warm-up $TRY: ready"; break
+  fi
+  echo "Robot warm-up $TRY did not finish cleanly (judged by nothing): $(grep -m1 -E "Exception|rror" "$OUT/warmup-$TRY.txt" | cut -c1-200)"
+done
+rm -f "$OUT/.hung"
+
 # The app's own database, read directly: the screen saying "saved" is not proof that anything was stored.
 db() {
   local DATA
@@ -97,7 +125,7 @@ for F in $FLOWS; do
   FLOW="$HERE/flows/$F.yaml"
   echo "==== $F ===="
   if [ ! -f "$FLOW" ]; then echo "FAILED: flow $F.yaml is missing"; FAILED=1; continue; fi
-  maestro --device "$UDID" test "$FLOW" \
+  robot 1200 --device "$UDID" test "$FLOW" \
     --test-output-dir="$OUT/$F" --debug-output="$OUT/$F/debug" --flatten-debug-output \
     --format=JUNIT --output="$OUT/$F.xml"
   CODE=$?
@@ -106,8 +134,10 @@ for F in $FLOWS; do
     echo "FAILED: $F (exit $CODE)."
     # The simulated phone shutting itself down mid-flow is the Mac's fault, not the app's (APP-CHECKLIST 43fl):
     # exit 75 so the workflow may start once more from a wiped phone. Every other failure stays a failure.
-    if ! xcrun simctl list devices | grep "$UDID" | grep -q "(Booted)"; then
-      echo "SIMULATOR DIED during $F: the phone shut down under the robot, so this run proves nothing either way."
+    # The robot's driver dying counts too: unreachable, a device question unanswered (run 46106855479), or hung.
+    if ! xcrun simctl list devices | grep "$UDID" | grep -q "(Booted)" || [ -f "$OUT/.hung" ] ||
+       grep -qs -e "DeviceUnreachableException" -e "Device became unreachable" -e "/deviceInfo failed" "$OUT/$F/debug/maestro.log"; then
+      echo "SIMULATOR DIED during $F: the phone or the robot's driver on it stopped answering, so this run proves nothing either way."
       exit 75
     fi
     xcrun simctl io "$UDID" screenshot "$OUT/$F-at-failure.png" >/dev/null 2>&1 || true

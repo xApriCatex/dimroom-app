@@ -1,0 +1,8 @@
+# Not a test: run.sh starts the robot once with this before flow 01 and judges nothing by it. On a freshly booted
+# phone the robot's first question can take minutes to answer (run 46106855479: over 100 s, so flow 01 failed before
+# its first step); this lets the phone and the robot's driver settle first. It never opens Dimroom.
+appId: app.dimroom
+name: Warm-up (judges nothing)
+---
+- waitForAnimationToEnd:
+    timeout: 3000

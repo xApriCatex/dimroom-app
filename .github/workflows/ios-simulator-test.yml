@@ -15,7 +15,7 @@ jobs:
     # the scene lifecycle, which Dimroom has not switched on (SDK 58, or SDK 57's opt-in in expo-build-properties).
     # Move to xcode-27 only together with that switch, proven by a robot run.
     runs-on: macos-26
-    timeout-minutes: 50  # measured runs 5-25 min, plus up to 10 for a slow first robot start; a hung run stops here
+    timeout-minutes: 90  # build ~15 min; robot warm-up up to 30, flows up to 20 each, one retry; a hung robot is stopped by run.sh first
     env:
       CI: "1"
     steps:
