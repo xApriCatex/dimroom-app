@@ -27,7 +27,8 @@ export function tap() {
 export function Screen({ children, edges = ['top', 'left', 'right'] }: { children: ReactNode; edges?: ('top' | 'left' | 'right' | 'bottom')[] }) {
   return (
     <SafeAreaView style={st.screen} edges={edges}>
-      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={st.scroll} keyboardShouldPersistTaps="handled">{children}</ScrollView>
+      {/* Robot run 46111219654: without this the keyboard covered the Notes box, so a note was typed out of sight. */}
+      <ScrollView contentInsetAdjustmentBehavior="automatic" automaticallyAdjustKeyboardInsets contentContainerStyle={st.scroll} keyboardShouldPersistTaps="handled">{children}</ScrollView>
     </SafeAreaView>
   );
 }

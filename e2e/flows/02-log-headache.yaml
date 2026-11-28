@@ -41,7 +41,9 @@ name: Log a headache, add medicine and a note, end it
 - tapOn:
     id: "entry-notes"
 - inputText: "Quorvane flicker"
-# A tap on the heading above closes the keyboard, as a person would.
+# Run 46111219654: the keyboard hid the Notes box and this tap hit the keyboard ("T" saved); the screens now keep the
+# box above the keyboard, and run.sh checks the saved note letter for letter.
+# A tap on the heading above closes the keyboard, as a person would (rule 43fm: no hideKeyboard).
 - tapOn: "Notes"
 - takeScreenshot: 06-entry-details
 - scrollUntilVisible:
