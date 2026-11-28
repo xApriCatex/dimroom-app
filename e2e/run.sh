@@ -136,7 +136,7 @@ for F in $FLOWS; do
     # exit 75 so the workflow may start once more from a wiped phone. Every other failure stays a failure.
     # The robot's driver dying counts too: unreachable, a device question unanswered (run 46106855479), or hung.
     if ! xcrun simctl list devices | grep "$UDID" | grep -q "(Booted)" || [ -f "$OUT/.hung" ] ||
-       grep -qs -e "DeviceUnreachableException" -e "Device became unreachable" -e "/deviceInfo failed" "$OUT/$F/debug/maestro.log"; then
+       grep -rqs -e "DeviceUnreachableException" -e "Device became unreachable" -e "IOSDriverTimeoutException" -e "/deviceInfo failed" "$OUT/$F"; then
       echo "SIMULATOR DIED during $F: the phone or the robot's driver on it stopped answering, so this run proves nothing either way."
       exit 75
     fi
