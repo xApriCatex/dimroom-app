@@ -48,3 +48,7 @@ phone-qr.png
 # mutation testing (Stryker)
 .stryker-tmp/
 reports/
+sim-app/
+e2e-out/
+/ios
+/android
