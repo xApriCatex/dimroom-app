@@ -74,11 +74,14 @@ export function daysTouched(e: Entry, now: number): string[] {
   if (e.kind === 'day') return e.day ? [e.day] : [];
   const end = Math.max(e.endAt ?? now, e.startAt);
   const keys: string[] = [];
-  const d = new Date(startOfDay(e.startAt));
-  // An attack that ends exactly at midnight (22:00 to 00:00) does not touch the next day; the first day always counts.
-  while (d.getTime() < end || keys.length === 0) {
-    keys.push(dateKey(d.getTime()));
-    d.setDate(d.getDate() + 1); // calendar step, safe across clock changes
+  const s = new Date(e.startAt);
+  // An attack that ends exactly when a day begins (22:00 to 00:00) does not touch that day; the first day always counts.
+  // Codex read of 1.0.1, finding 9: the step is by calendar date at noon, which every date has. Stepping from midnight
+  // carried a clock change at midnight (Havana, 8 March 2026: 00:00 becomes 01:00) into every later day and dropped one.
+  for (let i = 0; ; i++) {
+    const noon = new Date(s.getFullYear(), s.getMonth(), s.getDate() + i, 12).getTime();
+    if (i > 0 && startOfDay(noon) >= end) break;
+    keys.push(dateKey(noon));
   }
   return keys;
 }

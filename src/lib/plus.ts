@@ -32,7 +32,7 @@ export async function startPlus() {}
 export async function loadOffers() {}
 export async function checkAgain() {}
 export async function buyPlus(_sku: string) {}
-export async function restorePlus(): Promise<'plus' | 'none' | 'failed'> {
+export async function restorePlus(): Promise<'plus' | 'none' | 'failed' | 'busy'> {
   return state.status === 'open' || state.status === 'plus' ? 'plus' : mode === 'offline' ? 'failed' : 'none';
 }
 export async function manageSubscription() {}

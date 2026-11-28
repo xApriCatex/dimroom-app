@@ -154,6 +154,23 @@ test('a clean-up Delete everything could not finish is finished at the next laun
   expect([...mockDisk]).toEqual([]);
 });
 
+test('Codex read of 1.0.1, finding 3: an app closed after the diary was deleted but before its files were still finishes', () => {
+  mockDisk.add('cache/Dimroom report.pdf');
+  share.oweCleanup(); // noted, then the diary is deleted, then the app is closed before clearFiles runs
+  jest.isolateModules(() => { share = require('../share.native'); });
+  share.finishCleanup();
+  expect([...mockDisk]).toEqual([]);
+});
+
+test('a Delete everything that could not delete the diary leaves no clean-up owed', () => {
+  mockDisk.add('cache/Dimroom report.pdf');
+  share.oweCleanup();
+  share.settleCleanup();
+  jest.isolateModules(() => { share = require('../share.native'); });
+  share.finishCleanup();
+  expect([...mockDisk]).toEqual(['cache/Dimroom report.pdf']);
+});
+
 test('an ordinary launch deletes nothing', () => {
   mockDisk.add('cache/Dimroom report.pdf');
   share.finishCleanup();

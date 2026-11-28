@@ -18,6 +18,8 @@ export async function shareText(text: string, name: string, mimeType: string) {
 }
 
 export function clearFiles() { /* the browser keeps no copies */ }
+export function oweCleanup() { /* the browser keeps no copies */ }
+export function settleCleanup() { /* the browser keeps no copies */ }
 export function finishCleanup() {}
 
 export async function pickText(): Promise<string | null> {

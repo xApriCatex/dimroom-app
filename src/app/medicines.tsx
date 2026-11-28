@@ -16,7 +16,9 @@ export default function Medicines() {
   const big = useBigText();
   const taken = (id: string) => (name: string) => medicines.some(x => x.id !== id && sameName(x.name, name));
   const [name, setName] = useState('');
-  const [typed, setTyped] = useState<Record<string, string>>({}); // limit boxes the person is typing in, by medicine
+  // Limit boxes the person is typing in, by medicine, with the limit saved before they started. Codex read of 1.0.1,
+  // finding 8: a refused value puts that limit back, so "32" typed over 10 leaves 10, never the "3" typed on the way.
+  const [typed, setTyped] = useState<Record<string, { t: string; before: number | null }>>({});
   const add = () => {
     if (!name.trim()) return;
     saveMedicine({ name: name.trim() });
@@ -34,22 +36,24 @@ export default function Medicines() {
             {/* Shows exactly what was typed; saves only what readLimit can read (rule 43p). Until the person types, it
                 shows the saved limit, so a limit that arrives later (a restore) fills in. */}
             <Field style={{ width: 80, textAlign: 'center' }} keyboardType="number-pad" placeholder="-"
-              value={typed[m.id] ?? (m.limitDays ? String(m.limitDays) : '')}
+              value={typed[m.id]?.t ?? (m.limitDays ? String(m.limitDays) : '')}
               onChangeText={t => {
-                setTyped(x => ({ ...x, [m.id]: t }));
+                const before = typed[m.id]?.before ?? m.limitDays;
+                setTyped(x => ({ ...x, [m.id]: { t, before } }));
                 const v = readLimit(t);
-                if (v !== undefined) saveMedicine({ ...m, limitDays: v });
+                const next = v === undefined ? before : v;
+                if (next !== m.limitDays) saveMedicine({ ...m, limitDays: next });
               }}
               onBlur={() => {
-                const t = typed[m.id];
-                if (t === undefined) return;
-                if (readLimit(t) !== undefined) setTyped(({ [m.id]: _, ...x }) => x);
-                else AccessibilityInfo.announceForAccessibility(refusal(t, m.limitDays)); // said once on leaving the box, not per key
+                const b = typed[m.id];
+                if (b === undefined) return;
+                if (readLimit(b.t) !== undefined) setTyped(({ [m.id]: _, ...x }) => x);
+                else AccessibilityInfo.announceForAccessibility(refusal(b.t, b.before)); // said once on leaving the box, not per key
               }}
               accessibilityLabel={`Monthly limit in days for ${m.name}`} />
           </View>
-          {typed[m.id] !== undefined && readLimit(typed[m.id]) === undefined
-            ? <Muted>{refusal(typed[m.id], m.limitDays)}</Muted>
+          {typed[m.id] !== undefined && readLimit(typed[m.id].t) === undefined
+            ? <Muted>{refusal(typed[m.id].t, typed[m.id].before)}</Muted>
             : null}
           <SwitchRow label="Show when adding medicine" value={!m.hidden} onChange={v => saveMedicine({ ...m, hidden: !v })}
             hint={m.hidden ? 'Hidden from the list only. Its doses stay in your history, totals, report and export.' : undefined} />

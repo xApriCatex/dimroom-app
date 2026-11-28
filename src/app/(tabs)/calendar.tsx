@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { EntryRow, openEntry } from '@/components/entry-row';
 import { Button, Chip, Chips, H2, HEADING_MAX, Muted, Screen, stateA11y, tap, Title } from '@/components/ui';
-import { dailyRating, dateKey, daySeverities, entriesOn, FIRST_DAY, monthGrid, monthSummary, pastAttackTimes } from '@/lib/model';
+import { dailyRating, dateKey, daySeverities, EARLIEST, entriesOn, FIRST_DAY, monthGrid, monthSummary, pastAttackTimes } from '@/lib/model';
 import { usePlus } from '@/lib/plus';
 import { rateDay, startAttack, useData, useNow } from '@/lib/store';
 import { C, F, SEV, SEV_NAME, SEV_TEXT } from '@/theme';
@@ -25,7 +25,10 @@ export default function Calendar() {
   const sum = monthSummary(entries, ym.y, ym.m, now, doses);
   const shift = (n: number) => { tap(); setYm(({ y, m }) => { const d = new Date(y, m + n, 1); return { y: d.getFullYear(), m: d.getMonth() }; }); };
   const isFuture = new Date(ym.y, ym.m + 1, 1).getTime() > now; // no paging past the current month
-  const isFirst = ym.y * 12 + ym.m <= 1990 * 12; // 42s: no paging before the first month a backup keeps
+  // 42s: no paging before January 1990, the first month new entries may have, or before the oldest thing kept, if older
+  // (an attack 1.0 let someone date earlier; Codex read of 1.0.1, finding 2), so every entry stays reachable.
+  const oldest = new Date(entries.reduce((a, e) => Math.min(a, e.startAt), doses.reduce((a, x) => Math.min(a, x.takenAt), EARLIEST)));
+  const isFirst = ym.y * 12 + ym.m <= oldest.getFullYear() * 12 + oldest.getMonth();
   const canLog = picked <= today && picked >= FIRST_DAY;
   const pickedEntries = entriesOn(entries, picked, now);
   const [py, pm, pd] = picked.split('-').map(Number);
@@ -79,7 +82,7 @@ export default function Calendar() {
       </View>
 
       <H2>{dayFmt.format(new Date(py, pm - 1, pd))}</H2>
-      {settings.dailyMode && canLog && (plus.has || dailyRating(entries, picked)) && (
+      {settings.dailyMode && (canLog || (picked <= today && dailyRating(entries, picked))) && (plus.has || dailyRating(entries, picked)) && (
         <Chips>
           {[0, 1, 2, 3].map(s => (
             <Chip key={s} flex label={SEV_NAME[s]} on={dailyRating(entries, picked)?.severity === s} bg={s ? SEV[s] : C.accent} color={s ? SEV_TEXT[s] : C.accentText}

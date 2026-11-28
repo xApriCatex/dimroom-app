@@ -96,6 +96,16 @@ export async function shareText(text: string, name: string, mimeType: string) {
   await Sharing.shareAsync(f.uri, { mimeType, dialogTitle: 'Save or send' });
 }
 
+/** Codex read of 1.0.1, finding 3: Delete everything notes the clean-up on disk before the diary goes, so an app
+ *  closed after the diary is deleted but before its cached reports are still finishes at the next launch. */
+export function oweCleanup() {
+  try { if (!owed().exists) owed().create(); } catch {}
+}
+/** The diary was not deleted after all: the note goes back to what is really owed. */
+export function settleCleanup() {
+  noteOwed();
+}
+
 /** Removes the copies of reports, exports, backups and picked files left in the app's cache, so Delete everything leaves nothing. */
 export function clearFiles(wipe = true) {
   if (wipe) wipes++;

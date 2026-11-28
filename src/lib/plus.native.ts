@@ -34,12 +34,18 @@ function subscribe(l: () => void) {
 
 export function usePlus() {
   const s = useSyncExternalStore(subscribe, () => state, () => state);
-  return { ...s, has: s.status === 'plus' || s.status === 'open' };
+  return { ...s, has: s.status === 'open' || (s.status === 'plus' && inPeriod()) };
 }
 
-/** Whether Plus is on at this moment, for code that must check again after a wait (QA H9: a PDF finishing printing). */
+/** Whether Plus is on at this moment, for code that must check again after a wait (QA H9: a PDF finishing printing).
+ *  Codex read of 1.0.1, finding 4: once the paid period Apple last gave has ended, Plus is off at once, not at the next
+ *  check (up to an hour later), and a check is asked for, so a renewal turns it straight back on. */
 export function plusNow() {
-  return state.status === 'plus' || state.status === 'open';
+  if (state.status === 'open') return true;
+  if (state.status !== 'plus') return false;
+  if (inPeriod()) return true;
+  void refreshPlus();
+  return false;
 }
 
 // QA H6: the last answer Apple gave is kept on the phone (the app's own bookkeeping, never in a backup), with the end of
@@ -47,6 +53,8 @@ export function plusNow() {
 // once it has ended, or the clock has been set back before the answer, they don't.
 const KEPT = 'plusUntil';
 let forget = false; // a "not subscribed" that could not be written down yet: nothing kept counts until it is
+let until: number | null = null; // the end of the paid period behind the Plus on screen, in memory even if not written down
+const inPeriod = (now = Date.now()) => until === null || now < until;
 /** 'valid' while the kept answer's paid period runs, 'ended' once it has (or the clock is before the answer), 'none'
  *  when nothing is kept. */
 function kept(now = Date.now()): 'valid' | 'ended' | 'none' {
@@ -54,15 +62,18 @@ function kept(now = Date.now()): 'valid' | 'ended' | 'none' {
   try {
     const v = JSON.parse(db.readMeta(KEPT) ?? 'null') as { at?: unknown; until?: unknown } | null;
     if (!v || typeof v.at !== 'number' || typeof v.until !== 'number') return 'none';
-    return v.at <= now && now < v.until ? 'valid' : 'ended';
+    if (v.at <= now && now < v.until) { until = v.until; return 'valid'; }
+    return 'ended';
   } catch { return 'none'; }
 }
 function keep(subs: { expirationDateIOS?: number | null }[] | null) {
+  until = null;
   try {
     if (!subs) { db.writeMeta(KEPT, null); forget = false; return; }
     const now = Date.now();
     const ends = subs.map(s => s.expirationDateIOS).filter((n): n is number => typeof n === 'number' && n > now);
-    db.writeMeta(KEPT, JSON.stringify({ at: now, until: ends.length ? Math.max(...ends) : now + 86_400_000 }));
+    until = ends.length ? Math.max(...ends) : now + 86_400_000;
+    db.writeMeta(KEPT, JSON.stringify({ at: now, until }));
     forget = false;
   } catch {
     // The app still works; only the offline fallback is lost. A "not subscribed" not written down is tried again at the
@@ -82,6 +93,15 @@ function fallback(): PlusState['status'] {
 /** Asks Apple which subscriptions are active. Returns this check's own answer, or 'failed' if Apple couldn't be asked
  *  (QA H7: a caller acts on its own answer, never on whatever another check left behind). */
 let asked = 0;
+// Codex read of 1.0.1, finding 5: an App Store call that never answers is given up on after a while and said as a
+// failure (with Try again), so prices never load for ever and Restore never waits for good.
+const ASK_MS = 30_000;
+const RESTORE_MS = 90_000; // Restore may show Apple's sign-in sheet first
+function within<T>(p: Promise<T>, ms: number): Promise<T> {
+  let t: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, no) => { t = setTimeout(() => no(new Error('The App Store did not answer')), ms); });
+  return Promise.race([p, late]).finally(() => clearTimeout(t));
+}
 type Answer = 'plus' | 'free' | 'failed';
 let latest: Promise<Answer> = Promise.resolve('failed');
 export function refreshPlus(): Promise<Answer> {
@@ -103,7 +123,7 @@ async function check(): Promise<Answer> {
   // so an older "not subscribed" that arrives late never locks a purchase that just went through.
   const mine = ++asked;
   try {
-    const subs = (await iap.getActiveSubscriptions(SKUS)).filter(s => s.isActive && SKUS.includes(s.productId));
+    const subs = (await within(iap.getActiveSubscriptions(SKUS), ASK_MS)).filter(s => s.isActive && SKUS.includes(s.productId));
     const answer = subs.length ? 'plus' : 'free';
     if (mine !== asked) return answer;
     keep(subs.length ? subs : null);
@@ -160,7 +180,7 @@ export async function startPlus() {
     setInterval(() => void again(), 3_600_000);
   }
   try {
-    await kit.initConnection();
+    await within(kit.initConnection(), ASK_MS);
   } catch {
     started = false; // so Try again can connect later
     set({ status: fallback(), error: "Couldn't reach the App Store. Check your connection and try again." });
@@ -177,7 +197,7 @@ export async function loadOffers() {
   if (!started) return startPlus();
   const mine = ++priced; // only the newest price list counts, like the subscription check
   try {
-    const found = ((await iap.fetchProducts({ skus: SKUS, type: 'subs' })) ?? []) as { id: string; displayPrice: string }[];
+    const found = ((await within(iap.fetchProducts({ skus: SKUS, type: 'subs' }), ASK_MS)) ?? []) as { id: string; displayPrice: string }[];
     if (mine !== priced) return;
     const offers = SKUS.flatMap(id => found.filter(p => p.id === id).slice(0, 1).map(p => ({ id, price: p.displayPrice })));
     // The App Store's answer replaces the old list (QA H8): a withdrawn plan is no longer offered. No plans back is said
@@ -217,11 +237,12 @@ export async function buyPlus(sku: string) {
 
 /** Restore purchases: asks Apple to sync, then checks again. A failed sync or check is reported as failed, never as
  *  "nothing to restore" (APP-CHECKLIST rule 9); a working check that finds Plus wins either way. */
-export async function restorePlus(): Promise<'plus' | 'none' | 'failed'> {
+export async function restorePlus(): Promise<'plus' | 'none' | 'failed' | 'busy'> {
   if (!iap) return __DEV__ ? 'plus' : 'failed';
+  if (state.busy) return 'busy'; // finding 5: a second tap while one is out starts nothing
   set({ busy: true, error: null });
   let synced = true;
-  try { await iap.restorePurchases(); } catch { synced = false; }
+  try { await within(iap.restorePurchases(), RESTORE_MS); } catch { synced = false; }
   void refreshPlus();
   const answer = await settled();
   set({ busy: false });

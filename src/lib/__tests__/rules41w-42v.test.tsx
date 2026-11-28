@@ -51,9 +51,10 @@ const backupAt = (at: number) => {
 afterEach(() => jest.restoreAllMocks());
 
 describe('42s: nothing is saved before the first time a backup keeps', () => {
-  it('the earliest time is kept by the backup loader, and a time before 1990 is refused by it', () => {
+  it('the earliest time is kept by the backup loader; so is an older one 1.0 allowed (Codex read of 1.0.1, finding 2), but not a junk one', () => {
     expect(() => readBackup(backupAt(EARLIEST), NOW)).not.toThrow();
-    expect(() => readBackup(backupAt(Date.UTC(1989, 11, 31, 12)), NOW)).toThrow();
+    expect(() => readBackup(backupAt(Date.UTC(1989, 11, 31, 12)), NOW)).not.toThrow();
+    expect(() => readBackup(backupAt(Date.UTC(999, 11, 31, 12)), NOW)).toThrow();
     expect(FIRST_DAY).toBe('1990-01-02');
   });
 

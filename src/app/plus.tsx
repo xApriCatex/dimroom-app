@@ -24,6 +24,7 @@ export default function Plus() {
 
   const restore = async () => {
     const r = await restorePlus();
+    if (r === 'busy') return; // a Restore already out answers for both taps
     if (r === 'plus') notify('Plus is on', 'Your subscription has been restored.');
     else if (r === 'failed') notify('Could not reach the App Store', 'Check your connection, then tap Restore purchases again.');
     else notify('Nothing to restore', 'No Dimroom Plus subscription was found for this Apple Account.');
@@ -37,6 +38,7 @@ export default function Plus() {
         {FEATURES.map(([name]) => <Muted key={name}>✓ {name}</Muted>)}
         {p.status === 'plus' && <Button label="Manage subscription" kind="quiet" onPress={manageSubscription} />}
         <Button label="Done" onPress={() => router.back()} />
+        <Links />
       </Screen>
     );
   }
@@ -83,11 +85,18 @@ export default function Plus() {
         in your Apple Account settings, at least 24 hours before the end of the current period.
       </Muted>
       <Button label="Restore purchases" kind="quiet" onPress={restore} />
-      <View style={st.links}>
-        <Text style={st.link} accessibilityRole="link" onPress={() => Linking.openURL(TERMS)}>Terms of Use</Text>
-        <Text style={st.link} accessibilityRole="link" onPress={() => Linking.openURL(SITE + 'privacy.html')}>Privacy Policy</Text>
-      </View>
+      <Links />
     </Screen>
+  );
+}
+
+// Codex read of 1.0.1, finding 11: the terms and privacy links are on the screen whether or not Plus is on.
+function Links() {
+  return (
+    <View style={st.links}>
+      <Text style={st.link} accessibilityRole="link" onPress={() => Linking.openURL(TERMS)}>Terms of Use</Text>
+      <Text style={st.link} accessibilityRole="link" onPress={() => Linking.openURL(SITE + 'privacy.html')}>Privacy Policy</Text>
+    </View>
   );
 }
 
