@@ -129,7 +129,7 @@ describe('doctor report figures', () => {
     const r = reportData(d, 1, at(2026, 10, 31, 20));
     expect(r.days).toBe(31);
     expect(r.months[0]).toMatchObject({ label: 'October 2026', headache: 3, severe: 1, medicine: 2, longestH: 4 });
-    expect(r.headacheDaysPerMonth).toBe(2.9); // 3 days in 31, scaled to 30.44
+    expect(r.headacheDaysPerMonth).toBe(3); // 3 days in the 30 since the first entry (2 Oct), scaled to 30.44
     expect(r.medianHours).toBe(3);
     expect(r.medicines).toEqual([{ name: 'Sumatriptan 50 mg', doses: 2, days: 2, perMonth: 2, good: 1, partial: 0, none: 1, limit: 8 }]);
     expect(r.symptoms).toEqual([['Nausea', 2]]);
@@ -142,6 +142,15 @@ describe('doctor report figures', () => {
     expect(html).toContain('2 of 2 attacks');
     expect(html).toContain('A diary, not a diagnosis.');
     expect(html).not.toMatch(/you should|safe dose|overuse|predict/i); // information, never advice
+  });
+  test('fix: a diary started 3 weeks into a 3-month report rates per month from its first entry, and says so', () => {
+    const es = Array.from({ length: 10 }, (_, i) => attack(at(2026, 10, 10, 9) + i * 2 * 24 * HOUR, at(2026, 10, 10, 11) + i * 2 * 24 * HOUR, 2));
+    const d = data({ entries: es });
+    const r = reportData(d, 3, at(2026, 10, 31, 20));
+    expect(r.days).toBe(92); // the period itself is unchanged (1 Aug to 31 Oct)
+    expect(r.rateDays).toBe(22); // 10 Oct to 31 Oct
+    expect(r.headacheDaysPerMonth).toBe(13.8); // not 3.3 (10 over all 92 days)
+    expect(reportHtml(d, r, '')).toContain('Diary started 10 Oct 2026: monthly figures cover those 22 days');
   });
   test('a long attack log shows the latest 30 and says so', () => {
     const es = Array.from({ length: 40 }, (_, i) => attack(at(2026, 6, 1, 8) + i * 2 * 24 * HOUR, at(2026, 6, 1, 10) + i * 2 * 24 * HOUR, 2));
