@@ -1,5 +1,5 @@
 # Robot run of the real Dimroom on a simulated iPhone: builds the app for the simulator and taps through the
-# first run, adding money out and money in, the quarter totals, Export, Pro's locked state, Settings and Privacy (e2e/).
+# first run, logging a headache with its medicine and a note, a medicine limit, Plus's locked state and a restart (e2e/).
 # By itself:  gh workflow run ios-simulator-test.yml
 # It is also the first job of ios-testflight.yml: nothing is signed or sent to TestFlight unless this passed.
 # Method: App Pipeline/PLAYBOOK-qa.md.

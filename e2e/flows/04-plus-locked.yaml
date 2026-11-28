@@ -1,0 +1,71 @@
+# Plus without the App Store: the doctor report PDF is Plus and opens the Plus screen, which lists what Plus adds and
+# says what stays free. Restore must answer in words and leave Plus off; logging and the calendar still work.
+appId: app.dimroom
+name: Plus locked without the App Store, free parts still work
+---
+- launchApp
+- repeat:
+    while:
+      visible: "(Sign in to Apple.Account|You must enter both your Apple.Account and password\\.)"
+    times: 4
+    commands:
+      - tapOn: "Cancel"
+      - waitForAnimationToEnd:
+          timeout: 5000
+- extendedWaitUntil:
+    visible: "Log a headache"
+    timeout: 60000
+- tapOn: "Report"
+- extendedWaitUntil:
+    visible: "Notes for the appointment"
+    timeout: 15000
+- scrollUntilVisible:
+    element: "Get Plus to create the PDF"
+    direction: DOWN
+    timeout: 20000
+- assertNotVisible: "Create and share PDF"
+- takeScreenshot: 10-report-locked
+- tapOn: "Get Plus to create the PDF"
+- extendedWaitUntil:
+    visible: "Dimroom Plus"
+    timeout: 15000
+- assertVisible: "Doctor report"
+- assertVisible: "Medicine limits"
+- assertVisible: "Logging, your history, the calendar and spreadsheet export stay free, always\\."
+# A store build is never the open preview.
+- assertNotVisible: "Everything is unlocked in this preview\\."
+- assertNotVisible: "Plus is on.*"
+- scrollUntilVisible:
+    element: "Restore purchases"
+    direction: DOWN
+    timeout: 20000
+- takeScreenshot: 11-plus
+- tapOn: "Restore purchases"
+- extendedWaitUntil:
+    visible: "(Nothing to restore|Could not reach the App Store|Sign in to Apple.Account)"
+    timeout: 60000
+- repeat:
+    while:
+      visible: "(Sign in to Apple.Account|You must enter both your Apple.Account and password\\.)"
+    times: 4
+    commands:
+      - tapOn: "Cancel"
+      - waitForAnimationToEnd:
+          timeout: 5000
+- extendedWaitUntil:
+    visible: "(Nothing to restore|Could not reach the App Store)"
+    timeout: 60000
+- takeScreenshot: 12-plus-after-restore
+- tapOn: "OK"
+- assertNotVisible: "Plus is on.*"
+- assertVisible: "Restore purchases"
+# The free parts: the calendar opens and the headache button is there.
+- launchApp
+- extendedWaitUntil:
+    visible: "Log a headache"
+    timeout: 60000
+- tapOn: "Calendar"
+- extendedWaitUntil:
+    visible: "Previous month"
+    timeout: 15000
+- takeScreenshot: 13-calendar

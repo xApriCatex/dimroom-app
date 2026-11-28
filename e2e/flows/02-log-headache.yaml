@@ -1,0 +1,62 @@
+# The core: log a headache in two taps, add the medicine taken and a note, then end it. Today shows it under Recent.
+# run.sh then checks the database holds exactly one ended, moderate headache with one dose of the medicine and the note.
+appId: app.dimroom
+name: Log a headache, add medicine and a note, end it
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Log a headache"
+    timeout: 60000
+- tapOn: "Log a headache"
+- extendedWaitUntil:
+    visible: "How bad is it\\?"
+    timeout: 15000
+- assertVisible: "Mild"
+- assertVisible: "Severe"
+- takeScreenshot: 04-how-bad
+- tapOn: "Moderate"
+# Saved at once and still going.
+- extendedWaitUntil:
+    visible: "Headache saved · still going"
+    timeout: 15000
+- assertVisible: "My headache has stopped"
+- takeScreenshot: 05-headache-running
+- tapOn: "Add medicine, symptoms or notes"
+- extendedWaitUntil:
+    visible: "Medicine taken"
+    timeout: 15000
+- tapOn: "Add medicine taken"
+- extendedWaitUntil:
+    visible: "Sumatriptan 50 mg"
+    timeout: 10000
+- tapOn: "Sumatriptan 50 mg"
+- extendedWaitUntil:
+    visible: "Remove Sumatriptan 50 mg"
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "entry-notes"
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: "entry-notes"
+- inputText: "Quorvane flicker"
+- hideKeyboard
+- takeScreenshot: 06-entry-details
+- scrollUntilVisible:
+    element: "Done"
+    direction: UP
+    timeout: 20000
+- tapOn: "Done"
+- extendedWaitUntil:
+    visible: "My headache has stopped"
+    timeout: 15000
+- tapOn: "My headache has stopped"
+# Ended: the big button is back and the headache is listed under Recent, moderate, with its medicine.
+- extendedWaitUntil:
+    visible: "Log a headache"
+    timeout: 15000
+- assertVisible: "Recent"
+- assertVisible: ".*Moderate, medicine taken"
+- assertNotVisible: "Headache saved · still going"
+- takeScreenshot: 07-today-recent

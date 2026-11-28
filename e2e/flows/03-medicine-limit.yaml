@@ -1,0 +1,31 @@
+# The medicine limit: the person's own monthly limit is saved without Plus, and the screen says the count on Today is
+# part of Plus. Without Plus, Today shows no count (the simulator has no App Store, so Plus is never on here).
+# run.sh then checks the limit of 10 days is stored on the medicine and the headache is untouched.
+appId: app.dimroom
+name: Medicine limit saved, its count on Today is Plus
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Log a headache"
+    timeout: 60000
+- tapOn: "Settings"
+- extendedWaitUntil:
+    visible: "Your data"
+    timeout: 15000
+- takeScreenshot: 08-settings
+- tapOn: "Medicines.*"
+- extendedWaitUntil:
+    visible: "Add the medicines you take for headaches\\..*"
+    timeout: 15000
+- assertVisible: ".*The count on Today is part of Plus\\..*"
+- tapOn: "Monthly limit in days for Sumatriptan 50 mg"
+- inputText: "10"
+- hideKeyboard
+- takeScreenshot: 09-medicine-limit
+# Back to Today: no count shown without Plus, and the headache still listed.
+- launchApp
+- extendedWaitUntil:
+    visible: "Log a headache"
+    timeout: 60000
+- assertNotVisible: ".*of the 10 days a month you set"
+- assertVisible: ".*Moderate, medicine taken"

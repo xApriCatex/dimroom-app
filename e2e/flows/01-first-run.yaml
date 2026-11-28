@@ -1,0 +1,41 @@
+# First launch from nothing: the welcome question, adding a medicine, and an empty Today.
+# run.sh then checks the app's own database holds that one medicine and no entries.
+appId: app.dimroom
+name: First run sets the mode and adds a medicine
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- extendedWaitUntil:
+    visible: "Welcome to Dimroom"
+    timeout: 120000
+- assertVisible: "Do you get headache attacks, a daily headache, or both\\?"
+- takeScreenshot: 01-welcome
+- tapOn: "Attacks that start and stop"
+- extendedWaitUntil:
+    visible: "Your medicines"
+    timeout: 15000
+# Nothing added yet: the button offers to skip.
+- assertVisible: "Skip for now"
+- tapOn:
+    id: "welcome-medicine"
+- inputText: "Sumatriptan 50 mg"
+- extendedWaitUntil:
+    visible: "Add Sumatriptan 50 mg"
+    timeout: 10000
+- tapOn: "Add Sumatriptan 50 mg"
+- extendedWaitUntil:
+    visible: ".*Sumatriptan 50 mg"
+    timeout: 10000
+- assertVisible: "Done"
+- takeScreenshot: 02-medicine-added
+- tapOn: "Done"
+
+# Today, empty: the big button and the empty-diary words, no running headache.
+- extendedWaitUntil:
+    visible: "Log a headache"
+    timeout: 30000
+- assertVisible: "Today"
+- assertVisible: "Nothing logged yet\\..*"
+- assertNotVisible: "Headache saved.*"
+- takeScreenshot: 03-today-empty

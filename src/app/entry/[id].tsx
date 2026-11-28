@@ -138,7 +138,7 @@ export default function EntryScreen() {
       <Chips>{tagsOf('trigger').map(t => <Chip key={t.id} label={trigName(t)} on={e.tags.includes(t.id)} onPress={() => toggleTag(e.id, t.id)} />)}</Chips>
 
       <H2>Notes</H2>
-      <Field multiline placeholder="Anything you want to remember" value={e.notes} onChangeText={notes => updateEntry(e.id, { notes })} />
+      <Field testID="entry-notes" multiline placeholder="Anything you want to remember" value={e.notes} onChangeText={notes => updateEntry(e.id, { notes })} />
 
       <View style={{ marginTop: 12 }}><Button label="Delete entry" kind="danger" onPress={del} /></View>
     </Screen>

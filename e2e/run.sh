@@ -1,0 +1,164 @@
+#!/bin/bash
+# Robot run of the real Dimroom on a simulated iPhone (App Pipeline/PLAYBOOK-qa.md).
+#   e2e/run.sh <path to the built .app> [output folder]
+# Needs: Xcode, Maestro on PATH, python3 with Pillow.
+set -uo pipefail
+RUN_STARTED="$(date '+%Y-%m-%d %H:%M:%S')"  # the app log is read from here, however long the run takes
+APP="$1"
+OUT="${2:-e2e-out}"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+BUNDLE=app.dimroom
+# Nothing from an earlier run may be measured as if it were this one's.
+rm -rf "$OUT"
+mkdir -p "$OUT"
+OUT="$(cd "$OUT" && pwd)"
+touch "$OUT/.started"
+export MAESTRO_CLI_NO_ANALYTICS=1
+export MAESTRO_DISABLE_UPDATE_CHECK=true
+export MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true
+export MAESTRO_DRIVER_STARTUP_TIMEOUT=240000
+
+# The newest iOS the Mac has, on a large ordinary iPhone.
+UDID=$(xcrun simctl list devices available -j | python3 -c '
+import json, re, sys
+d = json.load(sys.stdin)["devices"]
+best = None
+for runtime, devs in d.items():
+    m = re.search(r"iOS-(\d+)-(\d+)", runtime)
+    if not m:
+        continue
+    ver = (int(m.group(1)), int(m.group(2)))
+    for x in devs:
+        n = x["name"]
+        if not n.startswith("iPhone"):
+            continue
+        rank = (ver, "Pro Max" in n, "Pro" in n, n)
+        if best is None or rank > best[0]:
+            best = (rank, x["udid"], n, runtime)
+if not best:
+    sys.exit("no iPhone simulator on this Mac")
+print(best[1])
+print(best[2], best[3], file=sys.stderr)
+')
+test -n "$UDID" || exit 1
+echo "Simulator: $UDID"
+# The robot's keyboard types exactly what it is told: spell check and autocorrect acted on made-up words typed into
+# text already there (Replay, runs 16-19). Set before the phone starts (APP-CHECKLIST 43au).
+xcrun simctl shutdown "$UDID" 2>/dev/null || true
+PREFS="$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Library/Preferences/com.apple.Preferences"
+for K in KeyboardAutocorrection KeyboardCheckSpelling KeyboardPrediction KeyboardShowPredictionBar KeyboardInlinePredictions; do
+  defaults write "$PREFS" "$K" -bool NO
+done
+echo "Keyboard corrections off:"; defaults read "$PREFS" | grep -E "Keyboard" || true
+xcrun simctl boot "$UDID" 2>/dev/null || true
+xcrun simctl bootstatus "$UDID" -b | tail -2
+xcrun simctl install "$UDID" "$APP" || exit 1
+NAME="$(basename "$APP" .app)"
+
+# The app's own database, read directly: the screen saying "saved" is not proof that anything was stored.
+db() {
+  local DATA
+  DATA="$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data 2>/dev/null)" || return 1
+  find "$DATA" -name dimroom.db -type f 2>/dev/null | head -1
+}
+# check_rows <what> <expected output> <sql>
+check_rows() {
+  local FILE GOT=""
+  for _ in $(seq 1 10); do
+    FILE="$(db)"
+    if [ -n "$FILE" ]; then
+      GOT="$(sqlite3 -readonly "$FILE" "$3" 2>&1 | tr '\n' ';')"
+      if [ "$GOT" = "$2" ]; then echo "Database: $1 (ok: $GOT)"; return 0; fi
+    fi
+    sleep 2
+  done
+  echo "FAILED: the app's database $1: got '${GOT:-no database file}', needed '$2'."
+  return 1
+}
+# The diary itself, every field (APP-CHECKLIST 43aj, 43ao): settings and the app's bookkeeping may change on a launch,
+# the diary may not.
+DIARY=(--query "select * from entry order by id" --query "select * from dose order by id"
+       --query "select * from medicine order by id" --query "select * from tag order by id")
+
+# The checkers judge hand-made samples first, including ones that must fail (APP-CHECKLIST 43ad).
+python3 "$HERE/check_same.py" --selftest || { echo "ROBOT RUN FAILED: check_same.py misjudged its samples"; exit 1; }
+python3 "$HERE/scan_log.py" --selftest || { echo "ROBOT RUN FAILED: scan_log.py misjudged its samples"; exit 1; }
+
+# The flows, in order (APP-CHECKLIST 43ag): every one must exist and run, and a flow file not in this list fails.
+FLOWS="01-first-run 02-log-headache 03-medicine-limit 04-plus-locked 05-after-restart"
+FAILED=0
+for X in "$HERE"/flows/*.yaml; do
+  case " $FLOWS " in *" $(basename "$X" .yaml) "*) ;; *) echo "FAILED: flow $(basename "$X") is not in the list in run.sh"; FAILED=1 ;; esac
+done
+for F in $FLOWS; do
+  FLOW="$HERE/flows/$F.yaml"
+  echo "==== $F ===="
+  if [ ! -f "$FLOW" ]; then echo "FAILED: flow $F.yaml is missing"; FAILED=1; continue; fi
+  maestro --device "$UDID" test "$FLOW" \
+    --test-output-dir="$OUT/$F" --debug-output="$OUT/$F/debug" --flatten-debug-output \
+    --format=JUNIT --output="$OUT/$F.xml"
+  CODE=$?
+  if [ $CODE -ne 0 ]; then
+    FAILED=1
+    echo "FAILED: $F (exit $CODE)."
+    xcrun simctl io "$UDID" screenshot "$OUT/$F-at-failure.png" >/dev/null 2>&1 || true
+    python3 "$HERE/failure_report.py" "$OUT/$F" "$UDID" || true
+    PID="$(pgrep -f "\.app/$NAME\$" | head -1)"
+    if [ -n "$PID" ]; then
+      sample "$PID" 3 -file "$OUT/$F-where-the-app-stood.txt" 2>&1 | tail -2 || true
+    else
+      echo "The app was not running when the flow failed (processes with its name: $(pgrep -fl "$NAME" | head -3))."
+    fi
+    # 01 makes the medicine and 02 the headache every later flow reads: without them nothing else can pass.
+    case "$F" in
+      01-*|02-*) break ;;
+    esac
+    continue
+  fi
+  # What the app really stored after each flow.
+  case "$F" in
+    01-*)
+      check_rows "holds the one medicine added on the welcome screen, no limit, shown" "Sumatriptan 50 mg|1|0;" \
+        "select name, limit_days is null, hidden from medicine" || { FAILED=1; break; }
+      check_rows "holds no entries and no doses yet" "0|0;" "select (select count(*) from entry), (select count(*) from dose)" || { FAILED=1; break; } ;;
+    02-*)
+      check_rows "holds exactly one ended, moderate headache with the note" "attack|2|1|1|Quorvane flicker;" \
+        "select kind, severity, end_at is not null, end_at >= start_at, notes from entry" || { FAILED=1; break; }
+      check_rows "holds one dose of the medicine, on that headache" "1|1;" \
+        "select count(*), sum(d.entry_id = e.id) from dose d join medicine m on m.id = d.medicine_id, entry e where m.name = 'Sumatriptan 50 mg'" || { FAILED=1; break; } ;;
+    03-*)
+      check_rows "holds the limit of 10 days on the medicine" "Sumatriptan 50 mg|10;" "select name, limit_days from medicine" || FAILED=1
+      check_rows "kept the headache and its dose" "1|1;" "select (select count(*) from entry), (select count(*) from dose)" || FAILED=1
+      python3 "$HERE/check_same.py" dump "$(db)" "$OUT/diary-after-03.json" "${DIARY[@]}" || FAILED=1 ;;
+    04-*)
+      # Looking at the report and Plus, and asking to restore, changes nothing in the diary.
+      python3 "$HERE/check_same.py" same "$(db)" "$OUT/diary-after-03.json" "${DIARY[@]}" || FAILED=1 ;;
+    05-*)
+      # Closed and opened again: every field of every diary row exactly as before.
+      python3 "$HERE/check_same.py" same "$(db)" "$OUT/diary-after-03.json" "${DIARY[@]}" || FAILED=1 ;;
+  esac
+done
+
+# APP-CHECKLIST 43ai/43an: the app's own log never holds what the user typed. A log that could not be collected, or is
+# empty, proves nothing: it fails.
+if ! xcrun simctl spawn "$UDID" log show --start "$RUN_STARTED" --style compact \
+  --predicate "processImagePath CONTAINS \"$NAME\"" > "$OUT/app.log" 2> "$OUT/app-log-errors.txt"; then
+  echo "FAILED: collecting the app's log failed: $(head -c 300 "$OUT/app-log-errors.txt")"; FAILED=1
+fi
+grep -n -i -E "fatal|exception|crash" "$OUT/app.log" | tail -40 || true
+if [ ! -s "$OUT/app.log" ]; then echo "FAILED: the app log could not be read"; FAILED=1
+else python3 "$HERE/scan_log.py" "$OUT/app.log" Quorvane Sumatriptan || FAILED=1; fi
+# Crash reports written since this run began (they can land a few seconds late).
+sleep 5
+CRASHES="$(find "$HOME/Library/Logs/DiagnosticReports" -type f -newer "$OUT/.started" -iname "*$NAME*" 2>/dev/null)"
+if [ -n "$CRASHES" ]; then
+  echo "The app CRASHED during the run:"; echo "$CRASHES"
+  FAILED=1
+  echo "$CRASHES" | while read -r C; do cp "$C" "$OUT"/ 2>/dev/null || true; done
+fi
+
+echo "==== screenshots ===="
+python3 "$HERE/check_shots.py" "$OUT" || FAILED=1
+xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true
+if [ $FAILED -ne 0 ]; then echo "ROBOT RUN FAILED"; exit 1; fi
+echo "ROBOT RUN PASSED"

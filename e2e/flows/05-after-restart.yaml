@@ -1,0 +1,24 @@
+# Closed and opened again: the diary is still there, the headache under Recent with its medicine and note.
+# run.sh then checks every row of the database is exactly as it was after flow 03.
+appId: app.dimroom
+name: The diary survives a restart
+---
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: "Log a headache"
+    timeout: 60000
+- assertVisible: "Recent"
+- assertVisible: ".*Moderate, medicine taken"
+- assertNotVisible: "Welcome to Dimroom"
+- takeScreenshot: 14-today-after-restart
+- tapOn: ".*Moderate, medicine taken"
+- extendedWaitUntil:
+    visible: "Medicine taken"
+    timeout: 15000
+- assertVisible: "Remove Sumatriptan 50 mg"
+- scrollUntilVisible:
+    element: "Quorvane flicker"
+    direction: DOWN
+    timeout: 20000
+- takeScreenshot: 15-entry-after-restart
