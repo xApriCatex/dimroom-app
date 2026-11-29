@@ -21,11 +21,8 @@ jobs:
 
   build:
     needs: robot
-    # Same Xcode (27.1) as Expo's own image for SDK 58.
-    # Xcode 26 (Expo's image for SDK 57). Built with Xcode 27, Dimroom stops at launch on iOS 27: Apple now requires
-    # the scene lifecycle, which Dimroom has not switched on (SDK 58, or SDK 57's opt-in in expo-build-properties).
-    # Move to xcode-27 only together with that switch, proven by a robot run.
-    runs-on: macos-26
+    # Xcode 27 (Expo's image for SDK 58). SDK 58 generates the scene lifecycle iOS 27 requires (2026-11-29).
+    runs-on: xcode-27
     timeout-minutes: 40  # paid Mac minutes: measured builds 9-15 min; a hung run stops here
     env:
       CI: "1"
