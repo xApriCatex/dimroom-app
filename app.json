@@ -1,4 +1,4 @@
-﻿{
+{
   "expo": {
     "name": "Dimroom",
     "slug": "dimroom",
@@ -39,7 +39,11 @@
       "expo-sqlite",
       "expo-sharing",
       "@react-native-community/datetimepicker",
-      "expo-iap"
+      "expo-iap",
+      "expo-font",
+      "expo-image",
+      "expo-status-bar",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true,
