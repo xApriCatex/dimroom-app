@@ -30,9 +30,15 @@ export function reportData(d: Data, months: number, now: number): ReportData {
   const days = Math.round((new Date(end.getFullYear(), end.getMonth(), end.getDate()).getTime() - from) / 86_400_000) + 1; // whole dates, so the time of day doesn't change it
   // Rates are worked out over the days the diary covers: a diary started last week is not averaged over 3 months
   // (UX review 2026-11-28). The first entry or dose inside the period starts it; none yet, the whole period.
-  const firstAt = Math.min(...d.entries.map(e => e.startAt), ...d.doses.map(x => x.takenAt));
-  const firstDay = Number.isFinite(firstAt) ? new Date(new Date(firstAt).getFullYear(), new Date(firstAt).getMonth(), new Date(firstAt).getDate()).getTime() : from;
-  const rateFrom = Math.max(from, Math.min(firstDay, to));
+  // A daily rating counts from its stored date, not its time stamp: after a time-zone change the stamp can fall on the
+  // day before (Codex read 2026-11-29).
+  const midnight = (t: number) => { const x = new Date(t); return new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(); };
+  const dayStart = (k: string) => { const [y, m, dd] = k.split('-').map(Number); return new Date(y, m - 1, dd).getTime(); };
+  const firstDay = Math.min(
+    ...d.entries.map(e => (e.kind === 'day' && e.day ? dayStart(e.day) : midnight(e.startAt))),
+    ...d.doses.map(x => midnight(x.takenAt)),
+  );
+  const rateFrom = Number.isFinite(firstDay) ? Math.max(from, Math.min(firstDay, to)) : from;
   const rateDays = Math.round((new Date(end.getFullYear(), end.getMonth(), end.getDate()).getTime() - rateFrom) / 86_400_000) + 1;
   const perMonth = (n: number) => +(n / (rateDays / 30.44)).toFixed(1);
   const inKey = (k: string) => k >= dateKey(from) && k <= dateKey(to);
