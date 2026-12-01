@@ -137,6 +137,13 @@ for F in $FLOWS; do
     # The robot's driver dying counts too: unreachable, a device question unanswered (run 46106855479), or hung.
     if ! xcrun simctl list devices | grep "$UDID" | grep -q "(Booted)" || [ -f "$OUT/.hung" ] ||
        grep -rqs -e "DeviceUnreachableException" -e "Device became unreachable" -e "IOSDriverTimeoutException" -e "/deviceInfo failed" "$OUT/$F"; then
+      # ...unless the app itself left a crash report or said it crashed: that is the app's fault, never retried (43gd).
+      sleep 5
+      if find "$HOME/Library/Logs/DiagnosticReports" -type f -newer "$OUT/.started" -iname "*$NAME*" 2>/dev/null | grep -q . ||
+         grep -rqsi -e "App crashed" -e "crashed or stopped" "$OUT/$F"; then
+        echo "The app left a crash report or crashed during $F: not retried (APP-CHECKLIST 43gd)."
+        exit 1
+      fi
       echo "SIMULATOR DIED during $F: the phone or the robot's driver on it stopped answering, so this run proves nothing either way."
       exit 75
     fi
