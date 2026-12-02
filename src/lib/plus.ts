@@ -11,7 +11,7 @@ let mode = '';
 try { mode = localStorage.getItem('dimroom.plusState') || (localStorage.getItem('dimroom.free') === '1' ? 'expired' : ''); } catch {}
 
 const OFFERS = [{ id: 'app.dimroom.plus.yearly', price: '£24.99' }, { id: 'app.dimroom.plus.monthly', price: '£2.99' }];
-const base = { busy: false, error: null, checkError: null };
+const base = { busy: false, error: null, checkError: null, loadingOffers: false };
 const state: PlusState =
   mode === 'plus' ? { ...base, status: 'plus', offers: OFFERS }
   : mode === 'expired' ? { ...base, status: 'free', offers: OFFERS }

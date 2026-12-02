@@ -66,6 +66,10 @@ export function writeMeta(key: string, value: string | null) {
   else globalThis.localStorage?.setItem(META + key, value);
 }
 
+// The preview never uses StoreKit. These mirror the native storage interface.
+export const readPlusCopy = () => readMeta('plusCopy');
+export const writePlusCopy = (value: string) => writeMeta('plusCopy', value);
+
 export function replaceAll(d: Data) {
   write(d);
 }

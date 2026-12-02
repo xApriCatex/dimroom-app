@@ -8,6 +8,7 @@ export type PlusState = {
   /** open: no store here (browser preview, Expo Go), so everything is unlocked. */
   status: 'checking' | 'free' | 'plus' | 'open';
   offers: { id: string; price: string }[];
+  loadingOffers: boolean;
   busy: boolean;
   /** Prices or a purchase could not get through. */
   error: string | null;

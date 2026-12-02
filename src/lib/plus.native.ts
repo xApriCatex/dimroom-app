@@ -19,7 +19,7 @@ try {
 // and says so: it never quietly gives Plus away, and never tells the user it is on (B1 / rule 42a).
 const STORE_MISSING = "The App Store can't be reached from this copy of Dimroom. Update or reinstall it from the App Store to get Plus.";
 const noStore: Partial<PlusState> = __DEV__ ? { status: 'open' } : { status: 'free', error: STORE_MISSING };
-let state: PlusState = { status: 'checking', offers: [], busy: false, error: null, checkError: null, ...(iap ? {} : noStore) };
+let state: PlusState = { status: 'checking', offers: [], loadingOffers: !!iap, busy: false, error: null, checkError: null, ...(iap ? {} : noStore) };
 const listeners = new Set<() => void>();
 
 function set(next: Partial<PlusState>) {
@@ -52,7 +52,13 @@ export function plusNow() {
 // the paid period. If the App Store can't be reached at launch, a subscriber whose paid period hasn't ended keeps Plus;
 // once it has ended, or the clock has been set back before the answer, they don't.
 const KEPT = 'plusUntil';
-let forget = false; // a "not subscribed" that could not be written down yet: nothing kept counts until it is
+type Record = { at: number; checkedAt?: number; until: number | null };
+type Copy = { read: () => string | null; write: (text: string) => void; saved: boolean };
+const copies: Copy[] = [
+  { read: () => db.readMeta(KEPT), write: text => db.writeMeta(KEPT, text), saved: false },
+  { read: () => db.readPlusCopy(), write: text => db.writePlusCopy(text), saved: false },
+];
+let record: Record | null = null;
 let until: number | null = null; // the end of the paid period behind the Plus on screen, in memory even if not written down
 const inPeriod = (now = Date.now()) => until === null || now < until;
 // Codex re-read of 1.0.1: the moment the paid period ends, every screen showing Plus redraws as free and a check is asked
@@ -64,50 +70,57 @@ function watchEnd() {
   const ms = until - Date.now();
   ending = setTimeout(() => { if (inPeriod()) return watchEnd(); set({}); void refreshPlus(); }, Math.max(0, Math.min(ms + 1000, 2_000_000_000)));
 }
-/** 'valid' while the kept answer's paid period runs, 'ended' once it has (or the clock is before the answer), 'none'
- *  when nothing is kept. */
-function kept(now = Date.now()): 'valid' | 'ended' | 'none' {
-  if (forget) {
-    // A "not subscribed" that could not be written down is tried again at every read, so it never waits for a restart.
-    try { db.writeMeta(KEPT, null); forget = false; } catch {}
-    return 'none';
-  }
+function readCopy(copy: Copy): Record | null {
   try {
-    const v = JSON.parse(db.readMeta(KEPT) ?? 'null') as { at?: unknown; until?: unknown } | null;
-    if (!v || typeof v.at !== 'number' || typeof v.until !== 'number') return 'none';
-    if (v.at <= now && now < v.until) { until = v.until; watchEnd(); return 'valid'; }
-    return 'ended';
-  } catch { return 'none'; }
+    const v = JSON.parse(copy.read() ?? 'null') as Record | null;
+    return v && Number.isFinite(v.at) && Number.isFinite(v.checkedAt ?? v.at) &&
+      (v.until === null || (Number.isFinite(v.until) && v.until > (v.checkedAt ?? v.at))) ? v : null;
+  } catch { return null; }
+}
+function readKept() {
+  if (record) return;
+  const values = copies.map(readCopy);
+  values.forEach(v => {
+    if (v && (!record || v.at > record.at || (v.at === record.at && v.until === null))) record = v;
+  });
+  copies.forEach((c, i) => { c.saved = !!record && values[i]?.at === record.at && values[i]?.until === record.until; });
+}
+function persist() {
+  if (!record) return false;
+  const text = JSON.stringify(record);
+  for (const copy of copies) {
+    if (copy.saved) continue;
+    try { copy.write(text); copy.saved = true; } catch { /* this copy is still owed */ }
+  }
+  return copies.some(c => c.saved);
 }
 function keep(subs: { expirationDateIOS?: number | null }[] | null) {
-  until = null;
+  readKept();
+  const now = Date.now();
+  const ends = subs?.map(s => s.expirationDateIOS).filter((n): n is number => typeof n === 'number' && n > now);
+  until = ends ? (ends.length ? Math.max(...ends) : now + 86_400_000) : null;
+  // Keep answers ordered even when two land in the same millisecond or the clock was set back.
+  record = { at: Math.max(now, (record?.at ?? now - 1) + 1), checkedAt: now, until };
+  for (const copy of copies) copy.saved = false;
   watchEnd();
-  try {
-    if (!subs) { db.writeMeta(KEPT, null); forget = false; return; }
-    const now = Date.now();
-    const ends = subs.map(s => s.expirationDateIOS).filter((n): n is number => typeof n === 'number' && n > now);
-    until = ends.length ? Math.max(...ends) : now + 86_400_000;
-    watchEnd();
-    db.writeMeta(KEPT, JSON.stringify({ at: now, until }));
-    forget = false;
-  } catch {
-    // The app still works; only the offline fallback is lost. A "not subscribed" not written down is tried again at the
-    // next check, and until then nothing kept is trusted (re-read #3).
-    if (!subs) forget = true;
-  }
+  return persist();
 }
-/** What the status becomes when Apple can't be asked. Re-read #3: a failed check never stretches Plus past the end of
- *  the paid period Apple last gave, in this session or at launch. */
+
 function fallback(): PlusState['status'] {
-  const k = kept();
-  if (k === 'valid') return 'plus';
-  if (k === 'ended' && state.status === 'plus') return 'free';
-  return state.status === 'checking' ? 'free' : state.status;
+  if (answered) return state.status === 'plus' && !inPeriod() ? 'free' : state.status;
+  readKept();
+  if (record && record.until !== null && (record.checkedAt ?? record.at) <= Date.now() && Date.now() < record.until) {
+    until = record.until;
+    watchEnd();
+    return 'plus';
+  }
+  return 'free';
 }
 
 /** Asks Apple which subscriptions are active. Returns this check's own answer, or 'failed' if Apple couldn't be asked
  *  (QA H7: a caller acts on its own answer, never on whatever another check left behind). */
 let asked = 0;
+let answered = 0;
 // Codex read of 1.0.1, finding 5: an App Store call that never answers is given up on after a while and said as a
 // failure (with Try again), so prices never load for ever and Restore never waits for good.
 const ASK_MS = 30_000;
@@ -134,23 +147,23 @@ async function settled(): Promise<Answer> {
 }
 async function check(): Promise<Answer> {
   if (!iap) return 'failed';
-  // Checks can overlap (coming back to the app, the hourly check, a purchase finishing). Only the newest answer counts,
-  // so an older "not subscribed" that arrives late never locks a purchase that just went through.
   const mine = ++asked;
   try {
     const subs = (await within(iap.getActiveSubscriptions(SKUS), ASK_MS)).filter(s => s.isActive && SKUS.includes(s.productId));
     const answer = subs.length ? 'plus' : 'free';
-    if (mine !== asked) return answer;
+    if (mine < answered) return answer;
+    answered = mine;
     keep(subs.length ? subs : null);
     set({ status: answer, checkError: null });
     return answer;
   } catch {
     // A newer check is in flight, so an older failure must not change anything either (rule 41b). A failed check is
     // said as such, never shown as a plain paywall; it is tried again on return to the app, hourly, and on Try again.
-    if (mine === asked) {
+    if (mine === asked && mine > answered) {
       const status = fallback();
       set({ status, checkError: status === 'plus' ? null : CHECK_FAILED });
     }
+    persist();
     return 'failed';
   }
 }
@@ -170,8 +183,16 @@ export async function startPlus() {
     try {
       bought = kit.purchaseUpdatedListener(async p => {
         if (!SKUS.includes(p.productId)) return;
-        asked++; // a purchase just landed: any check asked before it is out of date (rule 41b)
-        try { await within(kit.finishTransaction({ purchase: p, isConsumable: false }), ASK_MS); } catch {}
+        const ios = p as IAP.PurchaseIOS;
+        const expires = ios.expirationDateIOS;
+        if (!ios.revocationDateIOS && (expires == null || expires > Date.now())) {
+          answered = ++asked;
+          const saved = keep([ios]);
+          set({ status: 'plus', checkError: null });
+          if (saved) {
+            try { await within(kit.finishTransaction({ purchase: p, isConsumable: false }), ASK_MS); } catch {}
+          }
+        }
         await refreshPlus();
         buyFailed = false;
         set({ busy: restoring, error: null }); // a Restore still out keeps the screen busy (re-read)
@@ -184,14 +205,19 @@ export async function startPlus() {
       // Half registered (the first listener took, the second failed): take the first back, or each retry adds another.
       try { bought?.remove(); } catch {}
       started = false;
-      set(state.status === 'checking' ? noStore : __DEV__ ? {} : { error: STORE_MISSING });
+      set({ ...(state.status === 'checking' ? noStore : __DEV__ ? {} : { error: STORE_MISSING }), loadingOffers: false });
       return;
     }
     listening = true;
     // A subscription can end, renew or be refunded while the app sits open: check again whenever it comes back, and hourly.
     // If the App Store could not be reached at launch, connect again then, so a subscriber is not left locked out.
     // Prices are fetched again too, so a changed or withdrawn plan is never left on the paywall (QA H8).
-    const again = async () => { if (!started) return startPlus(); await refreshPlus(); await loadOffers(); };
+    const again = async () => {
+      if (!started) return startPlus();
+      readKept();
+      persist();
+      await Promise.all([refreshPlus(), loadOffers()]);
+    };
     AppState.addEventListener('change', s => { if (s === 'active') void again(); });
     setInterval(() => void again(), 3_600_000);
   }
@@ -199,11 +225,10 @@ export async function startPlus() {
     await within(kit.initConnection(), ASK_MS);
   } catch {
     started = false; // so Try again can connect later
-    set({ status: fallback(), error: "Couldn't reach the App Store. Check your connection and try again." });
+    set({ status: fallback(), loadingOffers: false, error: "Couldn't reach the App Store. Check your connection and try again." });
     return;
   }
-  await refreshPlus();
-  await loadOffers();
+  await Promise.all([refreshPlus(), loadOffers()]);
 }
 
 let priced = 0;
@@ -212,17 +237,17 @@ export async function loadOffers() {
   if (!iap) return;
   if (!started) return startPlus();
   const mine = ++priced; // only the newest price list counts, like the subscription check
+  set({ offers: [], loadingOffers: true, error: buyFailed ? state.error : null });
   try {
     const found = ((await within(iap.fetchProducts({ skus: SKUS, type: 'subs' }), ASK_MS)) ?? []) as { id: string; displayPrice: string }[];
     if (mine !== priced) return;
     const offers = SKUS.flatMap(id => found.filter(p => p.id === id).slice(0, 1).map(p => ({ id, price: p.displayPrice })));
     // The App Store's answer replaces the old list (QA H8): a withdrawn plan is no longer offered. No plans back is said
     // as a failure, with Try again, not "Getting prices…" for ever.
-    set({ offers, error: offers.length ? (buyFailed ? state.error : null) : "Couldn't get prices from the App Store. Check your connection and try again." });
+    set({ offers, loadingOffers: false, error: offers.length ? (buyFailed ? state.error : null) : "Couldn't get prices from the App Store. Check your connection and try again." });
     if (!offers.length) buyFailed = false;
   } catch {
-    // No answer at all: the last prices Apple gave stay (a passing signal drop doesn't empty the paywall).
-    if (mine === priced && !buyFailed) set({ error: "Couldn't reach the App Store. Check your connection and try again." });
+    if (mine === priced) set({ loadingOffers: false, error: "Couldn't reach the App Store. Check your connection and try again." });
   }
 }
 
@@ -230,14 +255,16 @@ export async function loadOffers() {
 export async function checkAgain() {
   if (!iap) return;
   if (!started) return startPlus();
-  await refreshPlus();
-  await loadOffers();
+  persist();
+  await Promise.all([refreshPlus(), loadOffers()]);
 }
 
 export async function buyPlus(sku: string) {
   // Rule 43l: checked at the moment of the tap. Never a purchase sheet over another app, for someone who already has
   // Plus, or for a plan the App Store no longer offers.
-  if (!iap || state.busy || AppState.currentState !== 'active' || state.status === 'plus' || !state.offers.some(o => o.id === sku)) return;
+  if (!iap || state.busy || state.loadingOffers || AppState.currentState !== 'active' || plusNow()) return;
+  if (!state.offers.length) { await loadOffers(); return; }
+  if (!state.offers.some(o => o.id === sku)) return;
   buyFailed = false;
   set({ busy: true, error: null });
   try {

@@ -106,6 +106,25 @@ export function writeMeta(key: string, value: string | null) {
   else open().runSync('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', key, value);
 }
 
+// A separate journalled file survives a refused write to the diary database. It holds only the store's last answer.
+let plusCopy: SQLite.SQLiteDatabase | undefined;
+function openPlusCopy() {
+  if (plusCopy) return plusCopy;
+  const db = SQLite.openDatabaseSync('dimroom-plus.db');
+  try { db.execSync('CREATE TABLE IF NOT EXISTS entitlement (id INTEGER PRIMARY KEY, value TEXT NOT NULL)'); }
+  catch (e) { db.closeSync(); throw e; }
+  plusCopy = db;
+  return db;
+}
+
+export function readPlusCopy(): string | null {
+  return openPlusCopy().getFirstSync<{ value: string }>('SELECT value FROM entitlement WHERE id = 1')?.value ?? null;
+}
+
+export function writePlusCopy(value: string) {
+  openPlusCopy().runSync('INSERT OR REPLACE INTO entitlement (id, value) VALUES (1, ?)', value);
+}
+
 /** Replace everything (restore from a backup file, or delete all data with an empty set). */
 export function replaceAll(d: Data) {
   const db = open();

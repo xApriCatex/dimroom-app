@@ -64,13 +64,13 @@ export default function Plus() {
         <Body>Logging, your history, the calendar and spreadsheet export stay free, always.</Body>
       </Card>
 
-      {p.offers.length > 0 ? (
+      {p.loadingOffers ? (
+        <Muted style={{ textAlign: 'center' }}>Getting prices from the App Store…</Muted>
+      ) : (
         p.offers.map((o, i) => (
           <Button key={o.id} big={i === 0} kind={i === 0 ? 'primary' : 'quiet'} label={`${o.price} ${PERIOD[o.id]}`} busy={p.busy}
             hint={`Subscribe to Dimroom Plus for ${o.price} ${PERIOD[o.id]}`} onPress={() => buyPlus(o.id)} />
         ))
-      ) : p.error ? null : (
-        <Muted style={{ textAlign: 'center' }}>Getting prices from the App Store…</Muted>
       )}
       {p.busy && <Muted style={{ textAlign: 'center' }}>Waiting for the App Store…</Muted>}
       {p.error && (

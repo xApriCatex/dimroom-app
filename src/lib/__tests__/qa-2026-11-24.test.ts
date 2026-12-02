@@ -308,12 +308,12 @@ describe('Dimroom Plus', () => {
     expect(kit.requestPurchase).not.toHaveBeenCalled();
   });
 
-  test('H8: an empty catalogue empties the paywall and says so; a lookup that fails keeps the last prices', async () => {
+  test('H8 / 43bq: an empty catalogue or a lookup that fails empties the paywall and says so', async () => {
     const { plus, kit, peek } = loadPlus({});
     await plus.startPlus();
     kit.fetchProducts.mockImplementation(async () => { throw new Error('offline'); });
     await plus.loadOffers();
-    expect(peek()).toMatchObject({ offers: [{ id: YEAR }, { id: MONTH }], error: expect.stringMatching(/Couldn't reach/) });
+    expect(peek()).toMatchObject({ offers: [], error: expect.stringMatching(/Couldn't reach/) });
     kit.fetchProducts.mockImplementation(async () => []);
     await plus.loadOffers();
     expect(peek()).toMatchObject({ offers: [], error: expect.stringMatching(/Couldn't get prices/) });

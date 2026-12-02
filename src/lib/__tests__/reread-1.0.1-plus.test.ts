@@ -107,7 +107,7 @@ test('re-read: a "not subscribed" that could not be written down is written at t
   mockDb.refuse = false;
   subs.mockImplementation(async () => { throw new Error('offline'); });
   await plus.refreshPlus(); // a failed check reads what is kept
-  expect(store.readMeta('plusUntil')).toBeNull();
+  expect(JSON.parse(store.readMeta('plusUntil')!)).toMatchObject({ until: null });
 });
 
 test('re-read: a purchase finishing during a Restore never lets a second Restore start', async () => {

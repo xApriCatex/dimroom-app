@@ -1,0 +1,191 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- restart the module against the same mocked disk */
+const YEAR = 'app.dimroom.plus.yearly';
+const DAY = 86_400_000;
+const KEY = 'plusUntil';
+const products = [{ id: YEAR, displayPrice: '£24.99' }];
+const active = () => [{ productId: YEAR, isActive: true, expirationDateIOS: Date.now() + DAY }];
+const offline = async (): Promise<never> => { throw new Error('offline'); };
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: Error) => void;
+  const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; });
+  return { promise, resolve, reject };
+}
+
+function disk() {
+  const primary = new Map<string, string>();
+  const backup = new Map<string, string>();
+  const write = (target: Map<string, string>) => (key: string, value: string | null) => {
+    if (value === null) target.delete(key); else target.set(key, value);
+  };
+  return { primary, backup, db: {
+    readMeta: jest.fn((key: string) => primary.get(key) ?? null), writeMeta: jest.fn(write(primary)),
+    readPlusCopy: jest.fn(() => backup.get(KEY) ?? null), writePlusCopy: jest.fn((v: string) => write(backup)(KEY, v)),
+  } };
+}
+
+function run(storage = disk(), getActiveSubscriptions = jest.fn(async (): Promise<ReturnType<typeof active>> => [])) {
+  const fetchProducts = jest.fn(async () => products);
+  const finishTransaction = jest.fn(async () => {});
+  const requestPurchase = jest.fn(async () => {});
+  const initConnection = jest.fn(async () => true);
+  const restorePurchases = jest.fn(async () => {});
+  let landed!: (p: object) => Promise<void>;
+  let foreground!: (s: string) => void;
+  let plus!: typeof import('../plus.native');
+  jest.isolateModules(() => {
+    jest.doMock('../db', () => storage.db);
+    jest.doMock('expo-iap', () => ({ getActiveSubscriptions, fetchProducts, finishTransaction, requestPurchase, initConnection, restorePurchases,
+      purchaseUpdatedListener: (f: typeof landed) => { landed = f; }, purchaseErrorListener: jest.fn(), ErrorCode: {} }));
+    jest.doMock('react', () => ({ useSyncExternalStore: (_: unknown, get: () => unknown) => get() }));
+    const { AppState } = require('react-native');
+    AppState.currentState = 'active';
+    jest.spyOn(AppState, 'addEventListener').mockImplementation(((_: string, f: typeof foreground) => { foreground = f; return { remove() {} }; }) as never);
+    plus = require('../plus.native');
+  });
+  return { plus, peek: plus.usePlus, foreground: () => foreground('active'), buyEvent: () => landed({ productId: YEAR, expirationDateIOS: Date.now() + DAY }),
+    fetchProducts, finishTransaction, requestPurchase, getActiveSubscriptions, restorePurchases };
+}
+
+beforeEach(() => jest.useFakeTimers());
+afterEach(() => { jest.useRealTimers(); jest.restoreAllMocks(); });
+
+test('43be: a refused primary write keeps Plus after an offline restart and is retried on return', async () => {
+  const storage = disk();
+  storage.db.writeMeta.mockImplementationOnce(() => { throw new Error('busy'); });
+  const first = run(storage, jest.fn(async () => active()));
+  await first.plus.startPlus();
+  expect(storage.primary.has(KEY)).toBe(false);
+  const reopened = run(storage, jest.fn(offline));
+  await reopened.plus.startPlus();
+  expect(reopened.plus.plusNow()).toBe(true);
+  reopened.foreground();
+  await jest.advanceTimersByTimeAsync(0);
+  expect(storage.primary.has(KEY)).toBe(true);
+});
+
+test.each(['primary', 'backup'] as const)('43bq: a refund wins after a failed %s write and offline restart', async refused => {
+  const storage = disk();
+  const first = run(storage, jest.fn(async () => active()));
+  await first.plus.startPlus();
+  const stale = storage[refused].get(KEY);
+  expect(stale).toBeDefined();
+  const write = refused === 'primary' ? storage.db.writeMeta : storage.db.writePlusCopy;
+  write.mockImplementation(() => { throw new Error('busy'); });
+  first.getActiveSubscriptions.mockResolvedValue([]);
+  await first.plus.refreshPlus();
+  expect(storage[refused].get(KEY)).toBe(stale);
+  expect((await run(storage, jest.fn(offline)).plus.refreshPlus())).toBe('failed');
+  const reopened = run(storage, jest.fn(offline));
+  await reopened.plus.startPlus();
+  expect(reopened.plus.plusNow()).toBe(false);
+});
+
+test('43bu: refund is written to an unreadable primary copy and retried after a refusal', async () => {
+  const storage = disk();
+  const at = Date.now() - 1000;
+  storage.primary.set(KEY, JSON.stringify({ at, until: at + DAY }));
+  storage.db.readMeta.mockImplementationOnce(() => { throw new Error('locked'); });
+  storage.db.writeMeta.mockImplementationOnce(() => { throw new Error('locked'); });
+  const first = run(storage);
+  await first.plus.startPlus();
+  first.getActiveSubscriptions.mockImplementation(offline);
+  first.foreground();
+  await jest.advanceTimersByTimeAsync(0);
+  expect(JSON.parse(storage.primary.get(KEY)!).until).toBeNull();
+  expect(JSON.parse(storage.backup.get(KEY)!).until).toBeNull();
+});
+
+test('43bq: a purchase event enables Plus offline but is finished only after at least one durable copy', async () => {
+  const storage = disk();
+  const first = run(storage, jest.fn(offline));
+  await first.plus.startPlus();
+  const primaryWrite = storage.db.writeMeta.getMockImplementation()!;
+  storage.db.writeMeta.mockImplementation(() => { throw new Error('busy'); });
+  storage.db.writePlusCopy.mockImplementation(() => { throw new Error('busy'); });
+  await first.buyEvent();
+  expect(first.plus.plusNow()).toBe(true);
+  expect(first.finishTransaction).not.toHaveBeenCalled();
+  storage.db.writeMeta.mockImplementation(primaryWrite);
+  first.finishTransaction.mockImplementationOnce(async () => { expect(storage.primary.has(KEY)).toBe(true); });
+  await first.buyEvent();
+  expect(first.finishTransaction).toHaveBeenCalledTimes(1);
+});
+
+test('43be: preserves the paid period produced by the released single-copy format', async () => {
+  const storage = disk();
+  storage.primary.set(KEY, JSON.stringify({ at: Date.now() - 1000, until: Date.now() + DAY }));
+  const app = run(storage, jest.fn(offline));
+  await app.plus.startPlus();
+  expect(app.plus.plusNow()).toBe(true);
+});
+
+test('43di: old owned answers survive newer starts and failures, but never newer StoreKit answers', async () => {
+  const app = run();
+  await app.plus.startPlus();
+  const older = deferred<ReturnType<typeof active>>();
+  const late = deferred<ReturnType<typeof active>>();
+  app.getActiveSubscriptions.mockReturnValueOnce(older.promise).mockImplementationOnce(offline).mockReturnValueOnce(late.promise);
+  const check = app.plus.refreshPlus();
+  await app.plus.refreshPlus();
+  const hung = app.plus.refreshPlus();
+  older.resolve(active());
+  await check;
+  expect(app.plus.plusNow()).toBe(true);
+  await app.plus.refreshPlus(); // a later authoritative refund
+  late.resolve(active());
+  await hung;
+  expect(app.plus.plusNow()).toBe(false);
+});
+
+test('43dj: work arriving late cannot downgrade a purchase event or display a failure over a successful check', async () => {
+  const app = run();
+  await app.plus.startPlus();
+  const old = deferred<ReturnType<typeof active>>();
+  const failing = deferred<ReturnType<typeof active>>();
+  app.getActiveSubscriptions.mockReturnValueOnce(old.promise).mockReturnValueOnce(failing.promise).mockImplementationOnce(offline);
+  const outdated = app.plus.refreshPlus();
+  const fail = app.plus.refreshPlus();
+  await app.buyEvent();
+  old.resolve([]);
+  failing.reject(new Error('offline'));
+  await Promise.all([outdated, fail]);
+  expect(app.peek()).toMatchObject({ status: 'plus', checkError: null });
+});
+
+test('43bq: a foreground price fetch starts before a hung subscription check, hides prices and only accepts the newest result', async () => {
+  const app = run();
+  await app.plus.startPlus();
+  const old = deferred<typeof products>();
+  const fresh = deferred<typeof products>();
+  app.getActiveSubscriptions.mockReturnValueOnce(new Promise(() => {}));
+  app.fetchProducts.mockReturnValueOnce(old.promise).mockReturnValueOnce(fresh.promise);
+  app.foreground();
+  expect(app.fetchProducts).toHaveBeenCalledTimes(2);
+  expect(app.peek()).toMatchObject({ offers: [], loadingOffers: true });
+  const reopened = app.plus.loadOffers();
+  fresh.resolve([{ ...products[0], displayPrice: '£29.99' }]);
+  await reopened;
+  old.resolve(products);
+  await jest.advanceTimersByTimeAsync(0);
+  expect(app.peek()).toMatchObject({ offers: [{ id: YEAR, price: '£29.99' }], loadingOffers: false });
+});
+
+test('43bu: a stale buy tap cannot start a purchase while prices load or after they fail, and a failed tap retries prices', async () => {
+  const app = run();
+  await app.plus.startPlus();
+  const loading = deferred<typeof products>();
+  app.fetchProducts.mockReturnValueOnce(loading.promise);
+  const prices = app.plus.loadOffers();
+  await app.plus.buyPlus(YEAR);
+  expect(app.requestPurchase).not.toHaveBeenCalled();
+  loading.reject(new Error('offline'));
+  await prices;
+  expect(app.peek()).toMatchObject({ offers: [], loadingOffers: false });
+  await app.plus.buyPlus(YEAR);
+  expect(app.requestPurchase).not.toHaveBeenCalled();
+  expect(app.fetchProducts).toHaveBeenCalledTimes(3);
+  await app.plus.buyPlus(YEAR);
+  expect(app.requestPurchase).toHaveBeenCalledTimes(1);
+});
