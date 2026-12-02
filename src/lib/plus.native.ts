@@ -173,6 +173,7 @@ async function check(): Promise<Answer> {
 }
 
 let started = false;
+let connected = false;
 let listening = false;
 let restoring = false; // its own flag: a purchase finishing meanwhile must not let a second Restore start (re-read)
 
@@ -233,6 +234,7 @@ export async function startPlus() {
     set({ status: fallback(), loadingOffers: false, error: "Couldn't reach the App Store. Check your connection and try again." });
     return;
   }
+  connected = true;
   await Promise.all([refreshPlus(), loadOffers()]);
 }
 
@@ -241,6 +243,7 @@ let buyFailed = false; // the message on screen is about a purchase, so a price 
 export async function loadOffers() {
   if (!iap) return;
   if (!started) return startPlus();
+  if (!connected) return; // the initial price fetch will run as soon as the connection is ready
   const mine = ++priced; // only the newest price list counts, like the subscription check
   set({ offers: [], loadingOffers: true, error: buyFailed ? state.error : null });
   try {

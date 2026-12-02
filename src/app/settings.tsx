@@ -11,7 +11,7 @@ import { dateKey } from '@/lib/model';
 import { clearFiles, oweCleanup, pickText, settleCleanup, shareText } from '@/lib/share';
 import { plusNow, usePlus } from '@/lib/plus';
 import { SITE } from '@/lib/plus-common';
-import { deleteEverything, getData, readyToExport, readyToReplace, replaceAllData, setSetting, useData } from '@/lib/store';
+import { deleteEverything, getData, readyToExport, readyToReplace, replaceAllData, setSetting, useData, useSavingIsOff } from '@/lib/store';
 
 // One restore at a time (rule 40a): a second tap while the picker or the question is open does nothing. The entry
 // count in the question is read when it is asked (rule 41e), and filled-in details are counted (rule 41g).
@@ -41,6 +41,7 @@ export default function Settings() {
   const d = useData();
   const n = d.entries.length;
   const plus = usePlus();
+  const off = useSavingIsOff();
 
   const exportAs = (what: string, make: () => string, name: string, type: string) => {
     if (!readyToExport(what)) return;
@@ -62,7 +63,10 @@ export default function Settings() {
   };
 
   const wipe = async () => {
-    if (!(await confirm('Delete everything?', `This removes all ${n} entries, your medicines and notes from this phone. Save a backup first if you might want them.`, 'Continue'))) return;
+    const wipeMessage = off
+      ? "Dimroom couldn't count your entries. This resets the diary on this phone. If the saved diary is damaged, Dimroom keeps a recovery copy on this phone."
+      : `This removes all ${n} entries, your medicines and notes from this phone. Save a backup first if you might want them.`;
+    if (!(await confirm('Delete everything?', wipeMessage, 'Continue'))) return;
     if (!(await confirm('Are you sure?', 'This cannot be undone.', 'Delete everything'))) return;
     if (d !== getData()) { notify("Couldn't delete", 'Your diary changed since the delete button was shown. Try again.'); return; }
     if (!readyToReplace()) return;

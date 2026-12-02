@@ -1,4 +1,4 @@
-import { act, fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render, renderHook } from '@testing-library/react-native';
 import type { ComponentType } from 'react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -17,13 +17,14 @@ import Welcome from '@/app/welcome';
 import type { Data } from '@/lib/model';
 import { DEFAULT_SETTINGS } from '@/lib/model';
 import { setCleanupStatus } from '@/lib/cleanup-status';
-import { getData, replaceAllData, setSetting, startAttack } from '@/lib/store';
+import { getData, removeEntry, replaceAllData, setSetting, startAttack, useRecentlyDeleted } from '@/lib/store';
 
 let mockRefuse = false;
 let mockPlus = false;
 let mockId = 'missing';
 let mockConfirm = async (_title: string) => true;
 let mockPinned: Data | undefined;
+let mockPinnedUndo: ReturnType<typeof useRecentlyDeleted> | undefined;
 const mockNotify = jest.fn();
 const mockClearFiles = jest.fn();
 const mockFinishCleanup = jest.fn(async () => { setCleanupStatus('idle'); return true; });
@@ -41,6 +42,7 @@ jest.mock('@/lib/db', () => ({
 jest.mock('@/lib/store', () => {
   const store = jest.requireActual('@/lib/store');
   return { ...store, useData: () => { const fresh = store.useData(); return mockPinned ?? fresh; },
+    useRecentlyDeleted: (now: number) => { const fresh = store.useRecentlyDeleted(now); return mockPinnedUndo ?? fresh; },
     useSavingIsOff: () => { const fresh = store.useSavingIsOff(); return mockReadOff || fresh; } };
 });
 jest.mock('@/lib/plus', () => ({
@@ -67,6 +69,7 @@ beforeEach(() => {
   mockId = 'missing';
   mockConfirm = async () => true;
   mockPinned = undefined;
+  mockPinnedUndo = undefined;
   mockReadOff = false;
   mockTagType = 'symptom';
   setCleanupStatus('idle');
@@ -154,7 +157,29 @@ test('43dq: a late confirmation cannot restore over a diary that changed while t
   mockConfirm = async () => { startAttack(1); return true; };
   await restoreBackup();
   expect(getData().entries).toHaveLength(1);
-  expect(mockNotify).toHaveBeenCalledWith("Couldn't restore", expect.stringMatching(/changed/));
+  expect(mockNotify).toHaveBeenCalledWith("Couldn't restore", 'Your diary changed while the confirmation was open. Try again.');
+});
+
+test('43do: the Undo button carries the deletion that Today actually showed', async () => {
+  const first = startAttack(1);
+  const second = startAttack(2);
+  removeEntry(first.id);
+  const r = await render(<Today />);
+  const hook = await renderHook(() => useRecentlyDeleted(Date.now()));
+  mockPinnedUndo = hook.result.current;
+  await act(async () => { removeEntry(second.id); });
+  await fireEvent.press(r.getByText('Undo'));
+  expect(getData().entries).toEqual([]);
+  await hook.unmount();
+});
+
+test('43dk: the reset confirmation while unreadable explains the preserved recovery copy', async () => {
+  mockReadOff = true;
+  mockConfirm = async () => false;
+  const r = await render(<Settings />);
+  await fireEvent.press(r.getByText('Delete everything'));
+  expect(mockConfirmFn.mock.calls[0][1]).toContain('keeps a recovery copy');
+  expect(mockConfirmFn.mock.calls[0][1]).not.toContain('0 entries');
 });
 
 test('43bh: a stale settings control cannot enable daily mode after Plus turns off', async () => {
@@ -199,6 +224,7 @@ test('43bk: the listing, onboarding and paywall match free logging and one-tap P
   await paywall.unmount();
   mockPlus = false;
   const report = await render(<Report />);
+  expect(report.queryByText(/Two pages/)).toBeNull();
   expect(report.getByText('Get Plus to create the PDF')).toBeTruthy();
   mockPlus = true;
   await report.rerender(<Report />);

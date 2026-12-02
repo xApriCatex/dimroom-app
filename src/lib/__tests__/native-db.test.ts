@@ -113,6 +113,16 @@ test('43dn: when archiving fails, no replacement happens and the original bytes 
   expect(() => load().loadAll()).toThrow();
 });
 
+test('43dn: a refused move of the damaged original leaves both the original and the archived bytes', () => {
+  const name = join(fake().dir, 'dimroom.db');
+  writeFileSync(name, 'damaged diary');
+  mockFsFail.destination = 'dimroom.db.source';
+  expect(() => load().replaceAll(empty(), true)).toThrow('move refused');
+  expect(readFileSync(name, 'utf8')).toBe('damaged diary');
+  const archive = readdirSync(fake().dir).find(n => n.startsWith('dimroom-damaged-'))!;
+  expect(readFileSync(join(fake().dir, archive, 'dimroom.db'), 'utf8')).toBe('damaged diary');
+});
+
 test('43dn: after promotion fails with the original out of the way the next launch uses the fully written replacement', () => {
   const name = join(fake().dir, 'dimroom.db');
   writeFileSync(name, 'damaged diary');

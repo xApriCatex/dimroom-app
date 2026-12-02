@@ -49,6 +49,21 @@ test('43dk: retry merges choices made while locked and retains an Undo that rest
   expect(store.getData().entries).toContainEqual(attack);
 });
 
+test('43dk: a rating made during the read lock is merged into the saved day with its notes and linked doses', () => {
+  const { store, storage } = start(true);
+  const day = '2026-11-30';
+  const at = new Date(2026, 10, 30, 12).getTime();
+  storage.data.entries = [{ id: 'saved-day', kind: 'day', day, startAt: at, endAt: null, severity: 1, notes: 'saved', tags: [], createdAt: at, updatedAt: at }];
+  store.rateDay(day, 3);
+  const draft = store.getData().entries[0];
+  const med = store.saveMedicine({ name: 'Ibuprofen' });
+  store.addDose(med.id, draft.id, at);
+  storage.unreadable = false;
+  store.retryRead();
+  expect(store.getData().entries).toEqual([expect.objectContaining({ id: 'saved-day', severity: 3, notes: 'saved' })]);
+  expect(store.getData().doses).toEqual([expect.objectContaining({ entryId: 'saved-day' })]);
+});
+
 test('43dk: a successful reset while read-locked supersedes the queued edits', () => {
   const { store, db, storage } = start(true);
   store.setSetting('reportNotes', 'unsaved change');
@@ -117,4 +132,13 @@ test('43dw: a delayed delete carrying a pre-restore entry cannot delete the rest
   store.replaceAllData({ ...store.getData(), entries: [restored] });
   expect(store.removeEntry(first.id, first)).toBe(false);
   expect(store.getData().entries).toEqual([restored]);
+});
+
+test('43dm: replacing the diary cannot act on an out-of-date snapshot at the storage entry point', () => {
+  const { store, db } = start();
+  const shown = store.getData();
+  store.startAttack(2);
+  expect(store.replaceAllData(old(), shown)).toBe(false);
+  expect(db.replaceAll).not.toHaveBeenCalled();
+  expect(store.getData().entries).toHaveLength(1);
 });

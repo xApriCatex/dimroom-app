@@ -151,6 +151,30 @@ function seedIfNew() {
 }
 seedIfNew();
 
+function rebaseDailyRatings(loaded: Data) {
+  const savedDays = new Map(loaded.entries.filter(e => e.kind === 'day').map(e => [e.day, e]));
+  const rebound = new Map<string, string>();
+  for (const [key, row] of [...pending]) {
+    if (row.op.kind !== 'put' || row.op.t !== 'entry') continue;
+    const draft = row.op.obj as Entry;
+    const saved = draft.kind === 'day' ? savedDays.get(draft.day) : undefined;
+    if (!saved || saved.id === draft.id) continue;
+    rebound.set(draft.id, saved.id);
+    const notes = [...new Set([saved.notes, draft.notes].filter(Boolean))].join('\n\n');
+    const tags = [...new Set([...saved.tags, ...draft.tags])];
+    pending.delete(key);
+    pending.set(`entry:${saved.id}`, { g: row.g, op: { ...row.op, obj: {
+      ...saved, severity: draft.severity, updatedAt: draft.updatedAt, notes, tags,
+    } as Entry } });
+  }
+  for (const row of pending.values()) {
+    if (row.op.kind !== 'put' || row.op.t !== 'dose') continue;
+    const dose = row.op.obj as Dose;
+    const entryId = rebound.get(dose.entryId ?? '');
+    if (entryId) row.op = { ...row.op, obj: { ...dose, entryId } as Dose };
+  }
+}
+
 /** Reads the diary again after a failed read and applies the queued changes on top of the recovered diary. */
 export function retryRead(): boolean {
   if (!unreadable) return true;
@@ -158,6 +182,7 @@ export function retryRead(): boolean {
   try { loaded = raw.loadAll(); } catch { return false; }
   unreadable = false;
   toldUnreadable = false;
+  rebaseDailyRatings(loaded);
   const recovered = applyWrites(loaded, [...pending.values()].map(p => p.op));
   recovered.entries = [...recovered.entries].sort(byStart);
   recovered.medicines = [...recovered.medicines].sort((a, b) => a.sort - b.sort);

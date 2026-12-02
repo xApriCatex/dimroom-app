@@ -45,7 +45,7 @@ function run(storage = disk(), getActiveSubscriptions = jest.fn(async (): Promis
     plus = require('../plus.native');
   });
   return { plus, peek: plus.usePlus, foreground: () => foreground('active'), buyEvent: (over = {}) => landed({ productId: YEAR, expirationDateIOS: Date.now() + DAY, ...over }),
-    fetchProducts, finishTransaction, requestPurchase, getActiveSubscriptions, restorePurchases };
+    fetchProducts, finishTransaction, requestPurchase, getActiveSubscriptions, restorePurchases, initConnection };
 }
 
 beforeEach(() => jest.useFakeTimers());
@@ -201,6 +201,20 @@ test('43bq: a foreground price fetch starts before a hung subscription check, hi
   old.resolve(products);
   await jest.advanceTimersByTimeAsync(0);
   expect(app.peek()).toMatchObject({ offers: [{ id: YEAR, price: '£29.99' }], loadingOffers: false });
+});
+
+test('43bj: opening the paywall before connection does not fetch or make a buy available until StoreKit connects', async () => {
+  const app = run();
+  const connection = deferred<boolean>();
+  app.initConnection.mockReturnValueOnce(connection.promise);
+  const starting = app.plus.startPlus();
+  await app.plus.loadOffers();
+  expect(app.fetchProducts).not.toHaveBeenCalled();
+  expect(app.peek()).toMatchObject({ offers: [], loadingOffers: true });
+  connection.resolve(true);
+  await starting;
+  expect(app.fetchProducts).toHaveBeenCalledTimes(1);
+  expect(app.peek().offers).toHaveLength(1);
 });
 
 test('43bu: a stale buy tap cannot start a purchase while prices load or after they fail, and a failed tap retries prices', async () => {
