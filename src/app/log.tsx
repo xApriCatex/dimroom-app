@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { useRef } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { Button, HEADING_MAX, Muted } from '@/components/ui';
+import { Button, HEADING_MAX, Muted, SaveWarning } from '@/components/ui';
 import { startAttack } from '@/lib/store';
 import { C, F, SEV, SEV_NAME, SEV_TEXT } from '@/theme';
 
@@ -17,6 +17,7 @@ export default function Log() {
   };
   return (
     <ScrollView style={st.sheet} contentContainerStyle={st.wrap}>
+      <SaveWarning />
       <Text style={st.q} accessibilityRole="header" maxFontSizeMultiplier={HEADING_MAX}>How bad is it?</Text>
       <View style={{ gap: 12 }}>
         {[1, 2, 3].map(s => (

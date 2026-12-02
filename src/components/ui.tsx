@@ -1,11 +1,12 @@
 // Shared building blocks. Text grows with the phone's text size (Dynamic Type); buttons grow with it.
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { type ReactNode, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, type TextInputProps, type TextProps, useWindowDimensions, View, type ViewStyle } from 'react-native';
+import { type ReactNode, useEffect, useState } from 'react';
+import { AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, type TextInputProps, type TextProps, useWindowDimensions, View, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { getData } from '@/lib/store';
+import { notify } from '@/components/confirm';
+import { getData, retryPending, retryRead, useSavingIsOff, useUnsaved } from '@/lib/store';
 import { C, F, S } from '@/theme';
 
 /** True at the phone's accessibility text sizes (1 is the default; the largest is past 3). Side-by-side layouts stack when true. */
@@ -28,8 +29,37 @@ export function Screen({ children, edges = ['top', 'left', 'right'] }: { childre
   return (
     <SafeAreaView style={st.screen} edges={edges}>
       {/* Robot run 46111219654: without this the keyboard covered the Notes box, so a note was typed out of sight. */}
-      <ScrollView contentInsetAdjustmentBehavior="automatic" automaticallyAdjustKeyboardInsets contentContainerStyle={st.scroll} keyboardShouldPersistTaps="handled">{children}</ScrollView>
+      <ScrollView contentInsetAdjustmentBehavior="automatic" automaticallyAdjustKeyboardInsets contentContainerStyle={st.scroll} keyboardShouldPersistTaps="handled"><SaveWarning />{children}</ScrollView>
     </SafeAreaView>
+  );
+}
+
+export function SaveWarning() {
+  const count = useUnsaved().size;
+  const off = useSavingIsOff();
+  const failed = count > 0;
+  useEffect(() => {
+    if (failed && Platform.OS !== 'android') AccessibilityInfo.announceForAccessibility("A change is not saved yet: this phone's storage refused it. Dimroom keeps trying.");
+  }, [failed]);
+  if (!failed && !off) return null;
+  const again = () => {
+    if (!retryRead()) notify("Still couldn't open your diary", "Dimroom still can't read it from this phone's storage. Nothing has been written over it. Close Dimroom and open it again, or restart the phone.");
+    else if (!off) retryPending();
+  };
+  return (
+    <Card>
+      {failed ? (
+        <Muted style={{ color: C.text }} accessibilityRole="alert" accessibilityLiveRegion="polite">
+          {count === 1 ? '1 change is' : `${count} changes are`} not saved yet: this phone's storage refused it. Dimroom keeps trying. Freeing some space on the phone helps.
+        </Muted>
+      ) : (
+        <>
+          <Body accessibilityRole="alert">Couldn't open your diary</Body>
+          <Muted>Dimroom couldn't read your diary from this phone's storage, so it isn't saving anything, to keep from writing over it.</Muted>
+        </>
+      )}
+      <Button label={failed ? 'Try saving again' : 'Try again'} kind="quiet" onPress={again} />
+    </Card>
   );
 }
 
