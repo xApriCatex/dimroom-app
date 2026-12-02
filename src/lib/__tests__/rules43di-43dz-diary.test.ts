@@ -1,0 +1,96 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- fresh store against mocked storage per test */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { DEFAULT_SETTINGS, type Data } from '../model';
+import type { WriteOp } from '../tables';
+
+const old = (): Data => ({ entries: [], doses: [], medicines: [], tags: [{ id: 'old', type: 'symptom', label: 'Old saved tag', hidden: false, sort: 0 }],
+  settings: { ...DEFAULT_SETTINGS, dailyMode: true, reportNotes: 'saved report notes' } });
+
+function start(unreadable = false) {
+  const storage = { unreadable, refuse: false, data: old() };
+  const notify = jest.fn();
+  const db = {
+    loadAll: jest.fn(() => { if (storage.unreadable) throw new Error('locked'); return storage.data; }),
+    batch: jest.fn((_ops: WriteOp[]) => { if (storage.refuse) throw new Error('full'); }),
+    replaceAll: jest.fn((d: Data) => { if (storage.refuse) throw new Error('full'); storage.data = d; }),
+  };
+  let store!: typeof import('../store');
+  jest.isolateModules(() => {
+    jest.doMock('../db', () => db);
+    jest.doMock('@/components/confirm', () => ({ notify }));
+    store = require('../store');
+  });
+  return { store, db, storage, notify };
+}
+
+beforeEach(() => jest.useFakeTimers());
+afterEach(() => jest.useRealTimers());
+
+test('43di: the diary snapshot has exactly one writer after initialization', () => {
+  const source = readFileSync(join(__dirname, '..', 'store.ts'), 'utf8');
+  const assignments = source.match(/^\s*data\s*=(?!=)[^\n]+/gm) ?? [];
+  expect(assignments).toHaveLength(1);
+  expect(source).toMatch(/function commit\([^)]*\)\s*{\s*data\s*=/);
+});
+
+test('43dk: retry merges choices made while locked and retains an Undo that restores the saved choice', () => {
+  const { store, db, storage } = start(true);
+  store.setSetting('dailyMode', false);
+  const attack = store.startAttack(2);
+  store.removeEntry(attack.id);
+  expect(db.batch).not.toHaveBeenCalled();
+  storage.unreadable = false;
+  expect(store.retryRead()).toBe(true);
+  expect(store.getData().settings).toMatchObject({ dailyMode: false, reportNotes: 'saved report notes' });
+  expect(store.getData().tags).toEqual(old().tags);
+  store.undoDelete();
+  expect(store.getData().entries).toContainEqual(attack);
+});
+
+test('43dk: a successful reset while read-locked supersedes the queued edits', () => {
+  const { store, db, storage } = start(true);
+  store.setSetting('reportNotes', 'unsaved change');
+  expect(store.deleteEverything()).toBe(true);
+  storage.unreadable = false;
+  expect(store.retryRead()).toBe(true);
+  expect(store.getData().settings.reportNotes).toBe('');
+  expect(db.batch).not.toHaveBeenCalled();
+  expect(storage.data.settings.reportNotes).toBe('');
+});
+
+test('43be / 43dm: a destructive action waits for owed writes instead of discarding them', () => {
+  const { store, db, storage } = start();
+  const attack = store.startAttack(2);
+  storage.refuse = true;
+  store.setSetting('reportNotes', 'keep trying');
+  expect(store.removeEntry(attack.id)).toBe(false);
+  expect(store.deleteEverything()).toBe(false);
+  expect(store.getData().entries).toContainEqual(attack);
+  expect(store.getData().settings.reportNotes).toBe('keep trying');
+  expect(db.replaceAll).not.toHaveBeenCalled();
+  storage.refuse = false;
+  expect(store.deleteEverything()).toBe(true);
+});
+
+test('43do: an Undo handler retained from before another delete cannot undo the newer one', () => {
+  const { store } = start();
+  const first = store.startAttack(1);
+  const second = store.startAttack(2);
+  store.removeEntry(first.id);
+  store.removeEntry(second.id);
+  store.undoDelete(1);
+  expect(store.getData().entries).toEqual([]);
+  store.undoDelete(2);
+  expect(store.getData().entries).toEqual([second]);
+});
+
+test('43dw: a delayed delete carrying a pre-restore entry cannot delete the restored same-ID entry', () => {
+  const { store } = start();
+  const first = store.startAttack(1);
+  const restored = { ...first, notes: 'restored' };
+  store.replaceAllData({ ...store.getData(), entries: [restored] });
+  expect(store.removeEntry(first.id, first)).toBe(false);
+  expect(store.getData().entries).toEqual([restored]);
+});
