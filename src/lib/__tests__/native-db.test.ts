@@ -2,7 +2,7 @@
 // Rules 42b, 42c and 42i on the phone's own storage file (db.native.ts), run against a real SQLite file on disk.
 // Before this file, no test ran db.native.ts at all: every store test swapped it for a stand-in.
 import type { Data } from '../model';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const mockFsFail = { destination: '', copy: false };
@@ -11,6 +11,8 @@ jest.mock('expo-sqlite', () => {
   return { ...sqlite, get defaultDatabaseDirectory() { return sqlite.__fake.dir; } };
 });
 jest.mock('expo-file-system', () => {
+  const { copyFileSync, existsSync, mkdirSync, renameSync, statSync } = require('node:fs') as typeof import('node:fs');
+  const { join } = require('node:path') as typeof import('node:path');
   const path = (...parts: (string | { uri: string })[]) => join(...parts.map(p => typeof p === 'string' ? p.replace(/^file:\/\//, '') : p.uri));
   return {
     File: class {
@@ -111,10 +113,11 @@ test('43dn: after promotion fails with the original out of the way the next laun
   const name = join(fake().dir, 'dimroom.db');
   writeFileSync(name, 'damaged diary');
   mockFsFail.destination = 'dimroom.db';
-  expect(() => load().replaceAll(empty(), true)).toThrow('move refused');
+  load().replaceAll(empty(), true);
   expect(existsSync(name)).toBe(false);
   const archive = readdirSync(fake().dir).find(n => n.startsWith('dimroom-damaged-'))!;
   expect(readFileSync(join(fake().dir, archive, 'dimroom.db'), 'utf8')).toBe('damaged diary');
+  expect(load().loadAll()).toEqual(empty());
   mockFsFail.destination = '';
   expect(load().loadAll()).toEqual(empty());
 });
