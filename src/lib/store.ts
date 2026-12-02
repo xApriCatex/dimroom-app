@@ -9,7 +9,7 @@ import {
   type Data, dateKey, DEFAULT_SETTINGS, type Dose, EARLIEST, type Entry, FIRST_DAY, type Medicine, newId, noonOf, notBeforeEarliest, ongoing, type Relief, SEED_SYMPTOMS, SEED_TRIGGERS,
   nextSort, sameName as same, type Settings, type Tag,
 } from './model';
-import type { WriteOp } from './tables';
+import { applyWrites, type WriteOp } from './tables';
 
 // Every write goes through here. A write the phone's storage refuses (full, damaged) is kept as pending and tried
 // again: before the next change, when the app comes back, and every half minute while any are left. The screen shows
@@ -72,13 +72,13 @@ function locked(): boolean {
   return true;
 }
 function write(key: string, op: WriteOp) {
-  if (locked()) return;
+  const off = locked();
   const g = grouping ? current : ++groupNo;
   const old = pending.get(key)?.g;
   if (old !== undefined && old !== g) pending.forEach(p => { if (p.g === old) p.g = g; });
   pending.delete(key);
   pending.set(key, { op, g });
-  if (!grouping) flush();
+  if (!grouping && !off) flush();
 }
 /** Changes that belong together (an entry and its doses, a new medicine and its first dose) are one group, saved all or
  *  nothing. */
@@ -96,6 +96,7 @@ const db = {
   replaceAll: (d: Data): boolean => {
     try { raw.replaceAll(d); } catch { return false; }
     unreadable = false;
+    toldUnreadable = false;
     pending.clear(); // the replaced diary supersedes anything not yet saved
     flush();
     return true;
@@ -145,24 +146,29 @@ function seedIfNew() {
   if (unreadable || data.tags.length > 0) return;
   const tags = starterTags();
   together(() => tags.forEach(t => db.put('tag', t)));
-  data = { ...data, tags };
+  commit({ tags });
 }
 seedIfNew();
 
-/** Reads the diary again after a failed read. Changes made meanwhile were never saved (the user was told). */
+/** Reads the diary again after a failed read and applies the queued changes on top of the recovered diary. */
 export function retryRead(): boolean {
   if (!unreadable) return true;
-  try { data = raw.loadAll(); } catch { return false; }
+  let loaded: Data;
+  try { loaded = raw.loadAll(); } catch { return false; }
   unreadable = false;
   toldUnreadable = false;
+  const recovered = applyWrites(loaded, [...pending.values()].map(p => p.op));
+  recovered.entries = [...recovered.entries].sort(byStart);
+  recovered.medicines = [...recovered.medicines].sort((a, b) => a.sort - b.sort);
+  recovered.tags = [...recovered.tags].sort((a, b) => a.sort - b.sort);
+  repairsToTell = raw.repairs?.() ?? 0;
+  flush();
+  commit(recovered);
   seedIfNew();
-  lastDeleted = null;
-  repairsToTell = raw.repairs?.() ?? 0; // rule 43n: a load that worked on retry reports its repairs too
   tellRepairs();
-  listeners.forEach(l => l());
   return true;
 }
-AppState.addEventListener?.('change', s => { if (s === 'active' && retryRead()) retryPending(); });
+AppState.addEventListener?.('change', s => { if (s === 'active') { if (unreadable) retryRead(); else retryPending(); } });
 
 // Damaged details read back as their defaults are said once a screen is showing, with how many (rule 41g).
 let repairsToTell = unreadable ? 0 : raw.repairs?.() ?? 0;
@@ -258,18 +264,23 @@ export function rateToday(severity: number, at = Date.now()) {
   rateDay(dateKey(at), severity);
 }
 
-let lastDeleted: { entry: Entry; doses: Dose[]; at: number } | null = null;
+let deleteVersion = 0;
+let lastDeleted: { entry: Entry; doses: Dose[]; at: number; version: number } | null = null;
 
-export function removeEntry(id: string) {
+export function removeEntry(id: string, expected?: Entry, expectedDoses?: Dose[]) {
+  // While locked, only locally created rows exist in memory and their removal is queued too.
+  if (!unreadable && !retryPending()) return false;
   const entry = data.entries.find(x => x.id === id);
-  if (!entry) return;
+  if (!entry || (expected && entry !== expected)) return false;
   const doses = data.doses.filter(d => d.entryId === id);
+  if (expectedDoses && (expectedDoses.length !== doses.length || doses.some(d => !expectedDoses.includes(d)))) return false;
   together(() => {
     doses.forEach(d => db.del('dose', d.id));
     db.del('entry', id);
   });
-  lastDeleted = { entry, doses, at: Date.now() };
+  lastDeleted = { entry, doses, at: Date.now(), version: ++deleteVersion };
   commit({ entries: data.entries.filter(x => x.id !== id), doses: data.doses.filter(d => d.entryId !== id) });
+  return true;
 }
 
 /** The entry deleted in the last few seconds, for the Undo bar. A hook, so the screen reads it as state (with the React
@@ -281,10 +292,11 @@ export function useRecentlyDeleted(now: number, withinMs = 8000) {
   return last && Math.abs(now - last.at) < withinMs ? last : null;
 }
 
-export function undoDelete() {
-  if (!lastDeleted) return;
+export function undoDelete(version = lastDeleted?.version) {
+  if (!lastDeleted || lastDeleted.version !== version) return;
   const { entry: deleted, doses, at } = lastDeleted;
   lastDeleted = null;
+  if (data.entries.some(e => e.id === deleted.id)) { commit({}); return; }
   // QA H1: one rating per day. Every rating given for that day since the delete is merged into the one brought back: its
   // medicines move across, and its notes and symptoms are added (re-read #2), so nothing entered since is lost.
   const clashes = deleted.kind === 'day' ? data.entries.filter(e => e.kind === 'day' && e.day === deleted.day && e.id !== deleted.id) : [];
@@ -328,7 +340,9 @@ export function updateDose(id: string, changes: Partial<{ takenAt: number; relie
   commit({ doses: data.doses.map(x => (x.id === id ? next : x)) });
 }
 
-export function removeDose(id: string) {
+export function removeDose(id: string, expected?: Dose) {
+  if (!unreadable && !retryPending()) return;
+  if (!data.doses.some(d => d.id === id && (!expected || d === expected))) return;
   db.del('dose', id);
   commit({ doses: data.doses.filter(x => x.id !== id) });
 }
@@ -372,14 +386,19 @@ export function setSetting<K extends keyof Settings>(key: K, value: Settings[K])
 // ---- whole diary ----
 /** Replaces the whole diary. The screen changes only once the phone's storage has it; if the write fails, the old
  *  diary stays, on screen and on the phone, and this returns false so the caller can say so. */
-export function replaceAllData(next: Data): boolean {
+export function readyToReplace(): boolean {
+  return unreadable || retryPending();
+}
+
+export function replaceAllData(next: Data, expected?: Data): boolean {
+  if (!readyToReplace() || (expected && expected !== data)) return false;
   if (!db.replaceAll(next)) return false;
   lastDeleted = null; // Undo must not bring back an entry into a restored or emptied diary
   commit(next);
   return true;
 }
 
-export function deleteEverything(): boolean {
+export function deleteEverything(expected?: Data): boolean {
   const empty: Data = { entries: [], medicines: [], doses: [], tags: starterTags(), settings: { ...DEFAULT_SETTINGS, onboarded: true } };
-  return replaceAllData(empty);
+  return replaceAllData(empty, expected);
 }

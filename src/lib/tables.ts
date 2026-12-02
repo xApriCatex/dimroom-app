@@ -1,10 +1,26 @@
 // Column lists shared by both storage versions: each row field, its SQLite column, and how it is stored.
+import type { Data } from './model';
 export type TableName = 'entry' | 'medicine' | 'dose' | 'tag';
 type Col = [field: string, column: string, kind?: 'json' | 'bool'];
 
 /** One change to saved data. The store hands storage a list of these, and storage saves the whole list or none of it. */
 export type WriteOp = { kind: 'put'; t: TableName; obj: { id: string } } | { kind: 'del'; t: TableName; id: string }
   | { kind: 'setting'; key: string; value: unknown };
+
+const LISTS = { entry: 'entries', medicine: 'medicines', dose: 'doses', tag: 'tags' } as const;
+
+/** Applies the edits to a fresh snapshot, including edits made before the diary could be read. */
+export function applyWrites(data: Data, ops: WriteOp[]): Data {
+  const next = { ...data, settings: { ...data.settings } };
+  for (const op of ops) {
+    if (op.kind === 'setting') { (next.settings as Record<string, unknown>)[op.key] = op.value; continue; }
+    const key = LISTS[op.t];
+    const id = op.kind === 'put' ? op.obj.id : op.id;
+    const list = (next[key] as { id: string }[]).filter(x => x.id !== id);
+    (next[key] as { id: string }[]) = op.kind === 'put' ? [...list, op.obj] : list;
+  }
+  return next;
+}
 
 export const TABLES: Record<TableName, Col[]> = {
   entry: [['id', 'id'], ['kind', 'kind'], ['startAt', 'start_at'], ['endAt', 'end_at'], ['severity', 'severity'], ['day', 'day'],

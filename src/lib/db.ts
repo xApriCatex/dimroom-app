@@ -1,9 +1,8 @@
 // Browser preview storage (for design review on the PC). The phone uses db.native.ts (SQLite) instead.
 import { type Data, DEFAULT_SETTINGS } from './model';
-import type { TableName, WriteOp } from './tables';
+import { applyWrites, type TableName, type WriteOp } from './tables';
 
 const KEY = 'dimroom.v2';
-const LISTS: Record<TableName, keyof Omit<Data, 'settings'>> = { entry: 'entries', medicine: 'medicines', dose: 'doses', tag: 'tags' };
 
 // Nothing stored yet is a new, empty diary. Something stored that can't be read is NOT: it throws, so the store keeps
 // saving off instead of writing an empty diary over it (rule 41a).
@@ -31,13 +30,6 @@ export function loadAll(): Data {
   return read();
 }
 
-function apply(d: Data, op: WriteOp) {
-  if (op.kind === 'setting') { (d.settings as Record<string, unknown>)[op.key] = op.value; return; }
-  const id = op.kind === 'put' ? op.obj.id : op.id;
-  const list = (d[LISTS[op.t]] as { id: string }[]).filter(x => x.id !== id);
-  (d[LISTS[op.t]] as { id: string }[]) = op.kind === 'put' ? [...list, op.obj] : list;
-}
-
 export function put(t: TableName, obj: object) {
   batch([{ kind: 'put', t, obj: obj as { id: string } }]);
 }
@@ -52,9 +44,7 @@ export function putSetting(key: string, value: unknown) {
 
 /** Several changes as one write: all of them are stored, or (the write refused) none. */
 export function batch(ops: WriteOp[]) {
-  const d = read();
-  for (const op of ops) apply(d, op);
-  write(d);
+  write(applyWrites(read(), ops));
 }
 
 const META = 'dimroom.meta.';
