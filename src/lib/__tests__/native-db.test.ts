@@ -2,8 +2,36 @@
 // Rules 42b, 42c and 42i on the phone's own storage file (db.native.ts), run against a real SQLite file on disk.
 // Before this file, no test ran db.native.ts at all: every store test swapped it for a stand-in.
 import type { Data } from '../model';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
-jest.mock('expo-sqlite', () => require('../../../test-support/fake-expo-sqlite'));
+const mockFsFail = { destination: '', copy: false };
+jest.mock('expo-sqlite', () => {
+  const sqlite = require('../../../test-support/fake-expo-sqlite');
+  return { ...sqlite, get defaultDatabaseDirectory() { return sqlite.__fake.dir; } };
+});
+jest.mock('expo-file-system', () => {
+  const path = (...parts: (string | { uri: string })[]) => join(...parts.map(p => typeof p === 'string' ? p.replace(/^file:\/\//, '') : p.uri));
+  return {
+    File: class {
+      uri: string;
+      constructor(...parts: (string | { uri: string })[]) { this.uri = path(...parts); }
+      get exists() { return existsSync(this.uri); }
+      get size() { return statSync(this.uri).size; }
+      copySync(to: { uri: string }) { if (mockFsFail.copy) throw new Error('copy refused'); copyFileSync(this.uri, to.uri); }
+      moveSync(to: { uri: string }) {
+        if (mockFsFail.destination && to.uri.endsWith(mockFsFail.destination)) throw new Error('move refused');
+        renameSync(this.uri, to.uri);
+        this.uri = to.uri;
+      }
+    },
+    Directory: class {
+      uri: string;
+      constructor(...parts: string[]) { this.uri = path(...parts); }
+      create() { mkdirSync(this.uri); }
+    },
+  };
+});
 
 type NativeDb = typeof import('../db.native');
 type Fake = {
@@ -31,7 +59,7 @@ const diary = (): Data => ({
 });
 const empty = (): Data => ({ entries: [], medicines: [], doses: [], tags: [], settings: { onboarded: true, dailyMode: false, haptics: true, reportNotes: '', reportMonths: 3 } });
 
-beforeEach(() => fake().reset());
+beforeEach(() => { fake().reset(); mockFsFail.destination = ''; mockFsFail.copy = false; });
 
 test('rule 42b: a new phone gets every table, and what is saved reads back the same', () => {
   const db = load();
@@ -55,6 +83,50 @@ test('rule 42b: put, putSetting and del really change the file', () => {
   expect(load().loadAll().settings.reportMonths).toBe(12);
   db.del('entry', 'e1');
   expect(load().loadAll().entries).toEqual([]);
+});
+
+test.each(['', 'not a database'])('43dk / 43dt: an existing damaged SQLite file is locked, kept aside, and an explicit wipe survives restart (%j)', text => {
+  const name = join(fake().dir, 'dimroom.db');
+  writeFileSync(name, text);
+  const db = load();
+  expect(() => db.loadAll()).toThrow();
+  expect(() => db.replaceAll(empty())).toThrow();
+  expect(readFileSync(name, 'utf8')).toBe(text);
+  db.replaceAll(empty(), true);
+  expect(load().loadAll()).toEqual(empty());
+  const archive = readdirSync(fake().dir).find(n => n.startsWith('dimroom-damaged-'))!;
+  expect(readFileSync(join(fake().dir, archive, 'dimroom.db'), 'utf8')).toBe(text);
+});
+
+test('43dn: when archiving fails, no replacement happens and the original bytes remain readable', () => {
+  const name = join(fake().dir, 'dimroom.db');
+  writeFileSync(name, 'damaged diary');
+  mockFsFail.copy = true;
+  expect(() => load().replaceAll(empty(), true)).toThrow('copy refused');
+  expect(readFileSync(name, 'utf8')).toBe('damaged diary');
+  expect(() => load().loadAll()).toThrow();
+});
+
+test('43dn: after promotion fails with the original out of the way the next launch uses the fully written replacement', () => {
+  const name = join(fake().dir, 'dimroom.db');
+  writeFileSync(name, 'damaged diary');
+  mockFsFail.destination = 'dimroom.db';
+  expect(() => load().replaceAll(empty(), true)).toThrow('move refused');
+  expect(existsSync(name)).toBe(false);
+  const archive = readdirSync(fake().dir).find(n => n.startsWith('dimroom-damaged-'))!;
+  expect(readFileSync(join(fake().dir, archive, 'dimroom.db'), 'utf8')).toBe('damaged diary');
+  mockFsFail.destination = '';
+  expect(load().loadAll()).toEqual(empty());
+});
+
+test('43be: the Plus answer is persisted in a separate SQLite file even when the diary DB is unreadable', () => {
+  const name = join(fake().dir, 'dimroom.db');
+  writeFileSync(name, 'damaged diary');
+  const db = load();
+  expect(() => db.writeMeta('plusUntil', '{}')).toThrow();
+  db.writePlusCopy('{"at":1,"until":2}');
+  expect(load().readPlusCopy()).toBe('{"at":1,"until":2}');
+  expect(readFileSync(name, 'utf8')).toBe('damaged diary');
 });
 
 test('rule 42c: a diary written by build 6 (the 1.0 now in review) opens in this version with nothing lost', () => {
