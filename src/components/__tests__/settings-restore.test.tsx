@@ -19,6 +19,7 @@ jest.mock('@/lib/share', () => ({ pickText: () => mockPick(), shareText: jest.fn
 jest.mock('@/components/confirm', () => ({ confirm: (...a: unknown[]) => mockConfirm(...a), notify: jest.fn() }));
 jest.mock('@/lib/store', () => ({
   useData: () => ({ ...mockDiary }),
+  useUnsaved: () => new Set(), useSavingIsOff: () => false,
   getData: () => mockDiary,
   replaceAllData: (d: unknown) => mockReplace(d), deleteEverything: jest.fn(), setSetting: jest.fn(), readyToExport: () => true,
 }));

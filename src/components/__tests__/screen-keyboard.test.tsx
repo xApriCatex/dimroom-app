@@ -5,7 +5,7 @@ import { render } from '@testing-library/react-native';
 import { Text } from 'react-native';
 import { Screen } from '../ui';
 
-jest.mock('@/lib/store', () => ({ getData: () => ({ settings: { haptics: false } }) }));
+jest.mock('@/lib/store', () => ({ getData: () => ({ settings: { haptics: false } }), useUnsaved: () => new Set(), useSavingIsOff: () => false }));
 
 type Node = { type: string; props: Record<string, unknown>; children: (Node | string)[] | null };
 const scrolls = (n: Node | string | null): Node[] => !n || typeof n === 'string' ? []

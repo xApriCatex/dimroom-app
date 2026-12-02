@@ -1,7 +1,7 @@
 // APP-CHECKLIST sweep 2026-11-25, rules 43by-43dh, on the screens. Each test failed before its fix.
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 
-import RootLayout, { ErrorBoundary } from '@/app/_layout';
+import { ErrorBoundary } from '@/app/_layout';
 import EntryScreen from '@/app/entry/[id]';
 import Settings from '@/app/settings';
 import { EntryRow } from '@/components/entry-row';
@@ -32,7 +32,7 @@ jest.mock('@/lib/plus', () => ({ usePlus: () => ({ status: 'open', has: true }),
 jest.mock('@/lib/share', () => ({ shareText: (...a: unknown[]) => mockShare(...a), pickText: async () => null, clearFiles: () => {}, finishCleanup: () => {} }));
 jest.mock('@/lib/store', () => ({
   useData: () => mockState.data, getData: () => mockState.data, useNow: () => Date.now(), readyToExport: () => true,
-  useSavingIsOff: () => mockState.off, retryRead: () => mockRetryRead(), retryPending: () => true,
+  useSavingIsOff: () => mockState.off, useUnsaved: () => new Set(), retryRead: () => mockRetryRead(), retryPending: () => true,
   replaceAllData: () => true, deleteEverything: () => {}, setSetting: () => {},
   addDose: () => {}, endAttack: () => {}, removeDose: () => {}, removeEntry: () => {}, saveMedicine: () => {}, together: (f: () => void) => f(),
   toggleTag: () => {}, updateDose: () => {}, updateEntry: () => {},
@@ -93,7 +93,7 @@ describe('43dc: a diary that could not be opened says so, and the root catches a
   test('could-not-open with Try again, instead of the app as if empty', async () => {
     mockState.off = true;
     mockState.readOk = false;
-    const r = await render(<RootLayout />);
+    const r = await render(<Settings />);
     expect(r.getByText("Couldn't open your diary")).toBeTruthy();
     await fireEvent.press(r.getByText('Try again'));
     expect(mockRetryRead).toHaveBeenCalledTimes(1);
