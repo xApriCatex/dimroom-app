@@ -26,6 +26,7 @@ export async function restoreBackup() {
     const fills = filled ? ` ${filled} missing ${filled === 1 ? 'detail is' : 'details are'} filled in with Dimroom's usual value.` : '';
     const shown = getData();
     if (await confirm('Restore this backup?', `It has ${next.entries.length} entries. It replaces everything in Dimroom now (${shown.entries.length} entries).${fills}`, 'Restore')) {
+      readyToReplace(); // a diary that has become readable is read first, so the check below sees it
       if (shown !== getData()) { notify("Couldn't restore", 'Your diary changed while the confirmation was open. Try again.'); return; }
       if (replaceAllData(next, shown)) notify('Restored', `${next.entries.length} entries are back.${fills}`);
       else notify("Couldn't restore", "Dimroom couldn't write to this phone's storage (it may be full), so nothing was changed. Your diary is as it was.");
@@ -68,12 +69,19 @@ export default function Settings() {
       : `This removes all ${n} entries, your medicines and notes from this phone. Save a backup first if you might want them.`;
     if (!(await confirm('Delete everything?', wipeMessage, 'Continue'))) return;
     if (!(await confirm('Are you sure?', 'This cannot be undone.', 'Delete everything'))) return;
+    // Saves anything owed (or reads a diary that has become readable) before comparing, so the check below sees it.
+    if (!readyToReplace()) {
+      notify("Couldn't delete", "Your latest changes aren't saved on this phone yet (its storage may be full), so nothing was deleted. Free some space and try again.");
+      return;
+    }
     if (d !== getData()) { notify("Couldn't delete", 'Your diary changed since the delete button was shown. Try again.'); return; }
-    if (!readyToReplace()) return;
     // Before the diary goes, so a clean-up cut short is finished at the next launch (finding 3). If the note can't be
     // written, the files are cleared first instead, so no closing of the app can leave them behind (re-read).
     const noted = oweCleanup();
-    if (!noted && await clearFiles() === false) return;
+    if (!noted && await clearFiles() === false) {
+      notify("Couldn't delete", "Dimroom couldn't clear its old copies of reports and exports on this phone, so nothing was deleted. Try again.");
+      return;
+    }
     if (!deleteEverything(d)) {
       settleCleanup();
       notify("Couldn't delete", "Dimroom couldn't write to this phone's storage, so nothing was deleted. Your diary is as it was.");

@@ -74,9 +74,16 @@ export function replaceAll(d: Data, resetDamaged = false) {
   if (resetDamaged) {
     const target = storage();
     const text = target.getItem(KEY);
+    let healthy = true;
     if (text !== null) {
       try { decode(text); }
-      catch { target.setItem(`${KEY}.damaged.${newId()}`, text); }
+      catch { target.setItem(`${KEY}.damaged.${newId()}`, text); healthy = false; }
+    }
+    // Delete everything on a readable diary also removes copies kept aside from an earlier damaged one (rule 42i).
+    if (healthy) {
+      const kept: string[] = [];
+      for (let i = 0; i < target.length; i++) { const k = target.key(i); if (k?.startsWith(`${KEY}.damaged.`)) kept.push(k); }
+      kept.forEach(k => target.removeItem(k));
     }
   }
   write(d);

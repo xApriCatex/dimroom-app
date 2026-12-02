@@ -7,6 +7,7 @@ import Today from '@/app/(tabs)/index';
 import Calendar from '@/app/(tabs)/calendar';
 import Report from '@/app/(tabs)/report';
 import Missing from '@/app/+not-found';
+import { ErrorBoundary } from '@/app/_layout';
 import Entry from '@/app/entry/[id]';
 import Log from '@/app/log';
 import Medicines from '@/app/medicines';
@@ -21,11 +22,13 @@ import { getData, removeEntry, replaceAllData, setSetting, startAttack, useRecen
 
 let mockRefuse = false;
 let mockPlus = false;
+let mockPlusStatus = 'free';
 let mockId = 'missing';
 let mockConfirm = async (_title: string) => true;
 let mockPinned: Data | undefined;
 let mockPinnedUndo: ReturnType<typeof useRecentlyDeleted> | undefined;
 const mockNotify = jest.fn();
+const mockUndo = jest.fn<void, [number?]>();
 const mockClearFiles = jest.fn();
 const mockFinishCleanup = jest.fn(async () => { setCleanupStatus('idle'); return true; });
 const mockPickText = jest.fn<Promise<string | null>, []>(async () => null);
@@ -43,11 +46,12 @@ jest.mock('@/lib/store', () => {
   const store = jest.requireActual('@/lib/store');
   return { ...store, useData: () => { const fresh = store.useData(); return mockPinned ?? fresh; },
     useRecentlyDeleted: (now: number) => { const fresh = store.useRecentlyDeleted(now); return mockPinnedUndo ?? fresh; },
+    undoDelete: (...args: [number?]) => { mockUndo(...args); store.undoDelete(...args); },
     useSavingIsOff: () => { const fresh = store.useSavingIsOff(); return mockReadOff || fresh; } };
 });
 jest.mock('@/lib/plus', () => ({
-  usePlus: () => ({ has: mockPlus, status: 'free', ...mockPlusState }), plusNow: () => mockPlus,
-  loadOffers: jest.fn(), checkAgain: jest.fn(), buyPlus: jest.fn(), restorePlus: jest.fn(),
+  usePlus: () => ({ has: mockPlus, status: mockPlusStatus, ...mockPlusState }), plusNow: () => mockPlus,
+  startPlus: jest.fn(), manageSubscription: jest.fn(), loadOffers: jest.fn(), checkAgain: jest.fn(), buyPlus: jest.fn(), restorePlus: jest.fn(),
 }));
 jest.mock('@/lib/share', () => ({
   clearFiles: () => mockClearFiles(), oweCleanup: () => true, finishCleanup: () => mockFinishCleanup(),
@@ -55,7 +59,7 @@ jest.mock('@/lib/share', () => ({
 }));
 jest.mock('@/components/confirm', () => ({ confirm: (...args: [string, ...string[]]) => mockConfirmFn(...args), notify: (...args: unknown[]) => mockNotify(...args) }));
 jest.mock('expo-router', () => ({ Redirect: () => null, router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() },
-  Stack: { Screen: () => null },
+  Stack: { Screen: () => null }, DarkTheme: { colors: {} },
   useFocusEffect: () => {}, useLocalSearchParams: () => ({ id: mockId, type: mockTagType }) }));
 jest.mock('expo-symbols', () => ({ SymbolView: () => null }));
 jest.mock('expo-haptics', () => ({ impactAsync: async () => {}, ImpactFeedbackStyle: {} }));
@@ -66,6 +70,7 @@ beforeEach(() => {
   jest.useFakeTimers();
   mockRefuse = false;
   mockPlus = false;
+  mockPlusStatus = 'free';
   mockId = 'missing';
   mockConfirm = async () => true;
   mockPinned = undefined;
@@ -79,10 +84,16 @@ beforeEach(() => {
 });
 afterEach(() => jest.useRealTimers());
 
-const screens: [string, ComponentType][] = [['Today', Today], ['Calendar', Calendar], ['Report', Report], ['Link missing', Missing],
-  ['Entry missing', Entry], ['Log', Log], ['Medicines empty', Medicines], ['Plus', Plus], ['Settings', Settings], ['Tags', Tags], ['Welcome', Welcome]];
+const screens: [string, ComponentType, (() => void)?][] = [['Today', Today], ['Calendar', Calendar], ['Report locked and empty', Report], ['Link missing', Missing],
+  ['Entry missing', Entry], ['Log', Log], ['Medicines empty', Medicines], ['Plus paywall', Plus], ['Settings', Settings], ['Tags', Tags], ['Welcome', Welcome],
+  ['Entry editor', Entry, () => { mockId = startAttack(2).id; }], ['Tags missing', Tags, () => { mockTagType = 'old-link'; }],
+  ['Plus subscribed', Plus, () => { mockPlusStatus = 'plus'; mockPlus = true; }], ['Report available', Report, () => { mockPlus = true; }],
+  ['Navigation error', () => <ErrorBoundary error={new Error('fixture')} retry={async () => {}} />]];
 
-test.each(screens)('43bm: %s shows the failed-save warning and clears it when Try again saves', async (_name, Screen) => {
+const screenCases = screens.map(([name, Screen, setup]) => ({ name, Screen, setup }));
+
+test.each(screenCases)('43bm: $name shows the failed-save warning and clears it when Try again saves', async ({ Screen, setup }) => {
+  setup?.();
   mockRefuse = true;
   setSetting('haptics', true);
   const r = await render(<Screen />);
@@ -92,11 +103,12 @@ test.each(screens)('43bm: %s shows the failed-save warning and clears it when Tr
   expect(r.queryByText(/not saved yet/)).toBeNull();
 });
 
-test.each(screens)('43bm: %s shows the shared retry if the diary cannot be read', async (_name, Screen) => {
+test.each(screenCases)('43bm: $name shows the shared retry if the diary cannot be read', async ({ Screen, setup }) => {
+  setup?.();
   mockReadOff = true;
   const r = await render(<Screen />);
   expect(r.getByText("Couldn't open your diary")).toBeTruthy();
-  expect(r.getByText('Try again')).toBeTruthy();
+  expect(r.getAllByText('Try again').length).toBeGreaterThan(0);
 });
 
 test('43bm / 43dz: one warning prefers a failed save over read lock, and Try again clears the older cleanup debt', async () => {
@@ -140,6 +152,18 @@ test('43dm: Delete everything does not delete entries added during the confirmat
   expect(mockNotify).toHaveBeenCalledWith(expect.any(String), expect.stringMatching(/changed/i));
 });
 
+test('43be / 43dm: Delete everything with a save still owed deletes nothing and says why', async () => {
+  const first = startAttack(1);
+  mockRefuse = true;
+  setSetting('reportNotes', 'owed');
+  const r = await render(<Settings />);
+  await act(async () => { await fireEvent.press(r.getByText('Delete everything')); });
+  expect(getData().entries).toContainEqual(first);
+  expect(getData().settings.reportNotes).toBe('owed');
+  expect(mockClearFiles).not.toHaveBeenCalled();
+  expect(mockNotify).toHaveBeenCalledWith("Couldn't delete", expect.stringMatching(/not saved|aren't saved/i));
+});
+
 test('43dm: the delete prompt count comes from the screen and a retained tap cannot delete changes since it rendered', async () => {
   startAttack(1);
   mockPinned = getData();
@@ -167,8 +191,15 @@ test('43do: the Undo button carries the deletion that Today actually showed', as
   const r = await render(<Today />);
   const hook = await renderHook(() => useRecentlyDeleted(Date.now()));
   mockPinnedUndo = hook.result.current;
+  expect(mockPinnedUndo?.entry.id).toBe(first.id);
   await act(async () => { removeEntry(second.id); });
-  await fireEvent.press(r.getByText('Undo'));
+  // The native Pressable uses a responder for taps, so take its retained callback from the rendered button.
+  let pressable = r.getByRole('button', { name: 'Undo' }).unstable_fiber;
+  while (pressable && typeof pressable.memoizedProps?.onPress !== 'function') pressable = pressable.return;
+  const undo = pressable?.memoizedProps.onPress as (() => void) | undefined;
+  expect(undo).toBeDefined();
+  await act(async () => undo!());
+  expect(mockUndo).toHaveBeenCalledWith(mockPinnedUndo?.version);
   expect(getData().entries).toEqual([]);
   await hook.unmount();
 });

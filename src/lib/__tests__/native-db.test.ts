@@ -35,6 +35,10 @@ jest.mock('expo-file-system', () => {
       uri: string;
       constructor(...parts: string[]) { this.uri = path(...parts); }
       create() { mkdirSync(this.uri); }
+      list() {
+        const { readdirSync, rmSync } = require('node:fs') as typeof import('node:fs');
+        return readdirSync(this.uri).map(name => ({ name, uri: join(this.uri, name), delete: () => rmSync(join(this.uri, name), { recursive: true }) }));
+      }
     },
   };
 });
@@ -102,6 +106,20 @@ test.each(['', 'not a database'])('43dk / 43dt: an existing damaged SQLite file 
   expect(load().loadAll()).toEqual(empty());
   const archive = readdirSync(fake().dir).find(n => n.startsWith('dimroom-damaged-'))!;
   expect(readFileSync(join(fake().dir, archive, 'dimroom.db'), 'utf8')).toBe(text);
+});
+
+test('42i / 43dk: a later Delete everything also removes the recovery copy kept from a damaged diary', () => {
+  const name = join(fake().dir, 'dimroom.db');
+  writeFileSync(name, 'damaged diary PRIVATE-NOTE-7731');
+  load().replaceAll(empty(), true);
+  expect(readdirSync(fake().dir).some(n => n.startsWith('dimroom-damaged-'))).toBe(true);
+  const db = load();
+  db.replaceAll(diary());
+  db.replaceAll(diary()); // a restore keeps it: only Delete everything removes it
+  expect(readdirSync(fake().dir).some(n => n.startsWith('dimroom-damaged-'))).toBe(true);
+  db.replaceAll(empty(), true);
+  expect(readdirSync(fake().dir).some(n => n.startsWith('dimroom-damaged-'))).toBe(false);
+  expect(load().loadAll()).toEqual(empty());
 });
 
 test('43dn: when archiving fails, no replacement happens and the original bytes remain readable', () => {

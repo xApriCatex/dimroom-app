@@ -12,6 +12,9 @@ beforeEach(() => {
   (globalThis as { localStorage?: unknown }).localStorage = {
     getItem: (k: string) => box.get(k) ?? null,
     setItem: (k: string, v: string) => { box.set(k, v); },
+    removeItem: (k: string) => { box.delete(k); },
+    get length() { return box.size; },
+    key: (i: number) => [...box.keys()][i] ?? null,
   };
   jest.isolateModules(() => { web = require('../db.ts'); });
 });
@@ -47,6 +50,18 @@ test('43dk: a deliberate reset keeps a damaged browser diary aside before replac
   expect(web.loadAll()).toEqual(fresh);
   const archive = [...box.keys()].find(key => key.startsWith(`${KEY}.damaged.`));
   expect(archive && box.get(archive)).toBe('');
+});
+
+test('42i / 43dk: a later Delete everything on a readable diary removes the damaged copy kept aside', () => {
+  box.set(KEY, '{"entries":[{"id":"PRIVATE"');
+  const fresh = { entries: [], tags: [], doses: [], medicines: [], settings: { onboarded: true, dailyMode: false, haptics: false, reportNotes: '', reportMonths: 3 as const } };
+  web.replaceAll(fresh, true);
+  expect([...box.keys()].some(key => key.startsWith(`${KEY}.damaged.`))).toBe(true);
+  web.replaceAll(fresh);
+  expect([...box.keys()].some(key => key.startsWith(`${KEY}.damaged.`))).toBe(true);
+  web.replaceAll(fresh, true);
+  expect([...box.keys()].some(key => key.startsWith(`${KEY}.damaged.`))).toBe(false);
+  expect(web.loadAll()).toEqual(fresh);
 });
 
 test('a good diary still loads, and a missing list reads as empty', () => {

@@ -413,6 +413,9 @@ export function setSetting<K extends keyof Settings>(key: K, value: Settings[K])
 /** Replaces the whole diary. The screen changes only once the phone's storage has it; if the write fails, the old
  *  diary stays, on screen and on the phone, and this returns false so the caller can say so. */
 export function readyToReplace(): boolean {
+  // A diary that has become readable is read first, so a reset confirmed as "couldn't count your entries" never
+  // replaces entries the user was not shown: the snapshot check then refuses and the screen shows them.
+  if (unreadable) retryRead();
   return unreadable || retryPending();
 }
 

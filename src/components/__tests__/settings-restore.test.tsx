@@ -21,7 +21,7 @@ jest.mock('@/lib/store', () => ({
   useData: () => ({ ...mockDiary }),
   useUnsaved: () => new Set(), useSavingIsOff: () => false,
   getData: () => mockDiary,
-  replaceAllData: (d: unknown) => mockReplace(d), deleteEverything: jest.fn(), setSetting: jest.fn(), readyToExport: () => true,
+  replaceAllData: (d: unknown) => mockReplace(d), deleteEverything: jest.fn(), setSetting: jest.fn(), readyToExport: () => true, readyToReplace: () => true,
 }));
 
 const backup = JSON.stringify({ format: 'dimroom-backup', version: 1, entries: [], medicines: [], doses: [], tags: [{ id: 't', type: 'symptom', label: 'Nausea' }], settings: {} });

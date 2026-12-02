@@ -64,6 +64,17 @@ test('43dk: a rating made during the read lock is merged into the saved day with
   expect(store.getData().doses).toEqual([expect.objectContaining({ entryId: 'saved-day' })]);
 });
 
+test('43dm / 43dk: a reset confirmed while unreadable does not wipe a diary that has become readable meanwhile', () => {
+  const { store, db, storage } = start(true);
+  const shown = store.getData();
+  storage.data = { ...old(), entries: [{ id: 'kept', kind: 'attack', day: null, startAt: 1, endAt: 2, severity: 2, notes: 'saved', tags: [], createdAt: 1, updatedAt: 1 }] };
+  storage.unreadable = false;
+  expect(store.readyToReplace()).toBe(true);
+  expect(store.deleteEverything(shown)).toBe(false);
+  expect(db.replaceAll).not.toHaveBeenCalled();
+  expect(store.getData().entries.map(e => e.id)).toEqual(['kept']);
+});
+
 test('43dk: a successful reset while read-locked supersedes the queued edits', () => {
   const { store, db, storage } = start(true);
   store.setSetting('reportNotes', 'unsaved change');

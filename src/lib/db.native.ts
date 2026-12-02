@@ -180,10 +180,24 @@ function replaceRows(db: SQLite.SQLiteDatabase, d: Data, staged = false) {
   try { db.execSync('PRAGMA wal_checkpoint(TRUNCATE)'); } catch { /* no write-ahead log in use */ }
 }
 
+function removeKeptAside() {
+  const dir = directory();
+  if (!dir) return;
+  try {
+    for (const item of new Directory(dir).list()) {
+      if (item.name.startsWith('dimroom-damaged-')) { try { item.delete(); } catch { /* still open; next Delete everything */ } }
+    }
+  } catch { /* the folder could not be listed; next Delete everything */ }
+}
+
 /** An explicit wipe can replace a confirmed cut-off or malformed file. A busy/read-only disk is never classified as damaged. */
 export function replaceAll(d: Data, resetDamaged = false) {
-  try { replaceRows(open(), d); }
-  catch (e) {
+  try {
+    replaceRows(open(), d);
+    // Delete everything on a readable diary also removes recovery copies kept from an earlier damaged reset, so no old
+    // diary text stays on the phone (rule 42i). A copy that cannot be removed now is tried at the next Delete everything.
+    if (resetDamaged) removeKeptAside();
+  } catch (e) {
     const main = file(DIARY);
     if (!resetDamaged || !main?.exists || !/empty diary database|file is not a database|database disk image is malformed/i.test(String(e))) throw e;
     if (opened) { opened.closeSync(); opened = null; }
