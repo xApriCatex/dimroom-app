@@ -210,7 +210,7 @@ describe('Dimroom Plus on the phone', () => {
     expect(peek(plus)).toMatchObject({ status: 'free', error: "Couldn't reach the App Store. Check your connection and try again." });
     init.mockImplementation(async () => true);
     await foreground();
-    await new Promise(r => setTimeout(r, 0));
+    await new Promise(r => setImmediate(r));
     expect(init).toHaveBeenCalledTimes(2);
     expect(peek(plus)).toMatchObject({ status: 'plus', error: null });
   });
@@ -221,8 +221,8 @@ describe('Dimroom Plus on the phone', () => {
     await plus.startPlus();
     init.mockImplementation(async () => true);
     jest.advanceTimersByTime(3_600_000);
-    await new Promise(r => setTimeout(r, 0));
-    await new Promise(r => setTimeout(r, 0));
+    await new Promise(r => setImmediate(r));
+    await new Promise(r => setImmediate(r));
     expect(peek(plus).status).toBe('plus');
   });
 

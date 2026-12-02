@@ -8,12 +8,16 @@ import { join } from 'node:path';
 const mockFsFail = { destination: '', copy: false };
 jest.mock('expo-sqlite', () => {
   const sqlite = require('../../../test-support/fake-expo-sqlite');
-  return { ...sqlite, get defaultDatabaseDirectory() { return sqlite.__fake.dir; } };
+  return { ...sqlite, defaultDatabaseDirectory: 'dimroom-test-directory' };
 });
 jest.mock('expo-file-system', () => {
   const { copyFileSync, existsSync, mkdirSync, renameSync, statSync } = require('node:fs') as typeof import('node:fs');
   const { join } = require('node:path') as typeof import('node:path');
-  const path = (...parts: (string | { uri: string })[]) => join(...parts.map(p => typeof p === 'string' ? p.replace(/^file:\/\//, '') : p.uri));
+  const sqlite = require('../../../test-support/fake-expo-sqlite');
+  const path = (...parts: (string | { uri: string })[]) => join(...parts.map(p => {
+    if (p === 'file://dimroom-test-directory') return sqlite.__fake.dir;
+    return typeof p === 'string' ? p : p.uri;
+  }));
   return {
     File: class {
       uri: string;

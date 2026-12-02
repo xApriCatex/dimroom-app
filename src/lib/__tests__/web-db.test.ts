@@ -24,12 +24,29 @@ test('rule 41a: nothing stored yet opens a new, empty diary', () => {
 test.each([
   ['cut-off text', '{"entries":[{"id":"a"'],
   ['not an object', '42'],
+  ['an array instead of a diary', '[]'],
+  ['an empty saved record', ''],
   ['a list that is not a list', '{"entries":"oops","medicines":[],"doses":[],"tags":[]}'],
 ])('rule 41a: a stored diary that cannot be read is an error, and a save does not write over it (%s)', (_, text) => {
   box.set(KEY, text);
   expect(() => web.loadAll()).toThrow();
   expect(() => web.put('entry', { id: 'new' })).toThrow();
   expect(box.get(KEY)).toBe(text);
+});
+
+test('43be: unavailable browser storage refuses a write instead of reporting it saved', () => {
+  delete (globalThis as { localStorage?: unknown }).localStorage;
+  expect(() => web.putSetting('haptics', false)).toThrow();
+  expect(() => web.writeMeta('plusUntil', null)).toThrow();
+});
+
+test('43dk: a deliberate reset keeps a damaged browser diary aside before replacing it', () => {
+  box.set(KEY, '');
+  const fresh = { entries: [], tags: [], doses: [], medicines: [], settings: { onboarded: true, dailyMode: false, haptics: false, reportNotes: '', reportMonths: 3 as const } };
+  web.replaceAll(fresh, true);
+  expect(web.loadAll()).toEqual(fresh);
+  const archive = [...box.keys()].find(key => key.startsWith(`${KEY}.damaged.`));
+  expect(archive && box.get(archive)).toBe('');
 });
 
 test('a good diary still loads, and a missing list reads as empty', () => {

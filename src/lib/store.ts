@@ -93,8 +93,8 @@ const db = {
   del: (t: Parameters<typeof raw.del>[0], id: string) => write(`${t}:${id}`, { kind: 'del', t, id }),
   putSetting: (key: string, value: unknown) => write(`setting:${key}`, { kind: 'setting', key, value }),
   /** All or nothing: true only once the phone's storage has the new diary. */
-  replaceAll: (d: Data): boolean => {
-    try { raw.replaceAll(d); } catch { return false; }
+  replaceAll: (d: Data, resetDamaged: boolean): boolean => {
+    try { raw.replaceAll(d, resetDamaged); } catch { return false; }
     unreadable = false;
     toldUnreadable = false;
     pending.clear(); // the replaced diary supersedes anything not yet saved
@@ -391,8 +391,12 @@ export function readyToReplace(): boolean {
 }
 
 export function replaceAllData(next: Data, expected?: Data): boolean {
+  return replaceDiary(next, expected, false);
+}
+
+function replaceDiary(next: Data, expected: Data | undefined, resetDamaged: boolean): boolean {
   if (!readyToReplace() || (expected && expected !== data)) return false;
-  if (!db.replaceAll(next)) return false;
+  if (!db.replaceAll(next, resetDamaged)) return false;
   lastDeleted = null; // Undo must not bring back an entry into a restored or emptied diary
   commit(next);
   return true;
@@ -400,5 +404,5 @@ export function replaceAllData(next: Data, expected?: Data): boolean {
 
 export function deleteEverything(expected?: Data): boolean {
   const empty: Data = { entries: [], medicines: [], doses: [], tags: starterTags(), settings: { ...DEFAULT_SETTINGS, onboarded: true } };
-  return replaceAllData(empty, expected);
+  return replaceDiary(empty, expected, true);
 }

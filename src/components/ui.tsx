@@ -41,24 +41,28 @@ export function SaveWarning() {
   const off = useSavingIsOff();
   const cleanup = useCleanupStatus();
   const failed = count > 0;
+  const cleanupMessage = cleanup === 'waiting' ? 'Dimroom is still clearing old copies on this phone.' : "Dimroom couldn't clear all of its old copies on this phone.";
+  const showCleanup = !failed && (cleanup === 'failed' || (!off && cleanup === 'waiting'));
   useEffect(() => {
     if (failed && Platform.OS !== 'android') AccessibilityInfo.announceForAccessibility("A change is not saved yet: this phone's storage refused it. Dimroom keeps trying.");
   }, [failed]);
+  useEffect(() => {
+    if (showCleanup && Platform.OS !== 'android') AccessibilityInfo.announceForAccessibility(cleanupMessage);
+  }, [showCleanup, cleanupMessage]);
   if (!failed && !off && cleanup === 'idle') return null;
   const again = () => {
-    if (!retryRead()) notify("Still couldn't open your diary", "Dimroom still can't read it from this phone's storage. Nothing has been written over it. Close Dimroom and open it again, or restart the phone.");
+    if (off && !retryRead()) notify("Still couldn't open your diary", "Dimroom still can't read it from this phone's storage. Nothing has been written over it. Close Dimroom and open it again, or restart the phone.");
     else if (retryPending() && cleanup !== 'idle') void finishCleanup();
   };
   return (
     <Card>
       {failed ? (
+        // no-announce: the effect speaks the save warning once without reading a count that can change.
         <Muted style={{ color: C.text }} accessibilityRole="alert" accessibilityLiveRegion="polite">
           {count === 1 ? '1 change is' : `${count} changes are`} not saved yet: this phone's storage refused it. Dimroom keeps trying. Freeing some space on the phone helps.
         </Muted>
-      ) : cleanup === 'failed' || (!off && cleanup === 'waiting') ? (
-        <Muted accessibilityRole="alert" accessibilityLiveRegion="polite">
-          {cleanup === 'waiting' ? 'Dimroom is still clearing old copies on this phone.' : "Dimroom couldn't clear all of its old copies on this phone."}
-        </Muted>
+      ) : showCleanup ? (
+        <Muted accessibilityRole="alert" accessibilityLiveRegion="polite">{cleanupMessage}</Muted>
       ) : (
         <>
           <Body accessibilityRole="alert">Couldn't open your diary</Body>

@@ -1,5 +1,5 @@
 // Browser preview storage (for design review on the PC). The phone uses db.native.ts (SQLite) instead.
-import { type Data, DEFAULT_SETTINGS } from './model';
+import { type Data, DEFAULT_SETTINGS, newId } from './model';
 import { applyWrites, type TableName, type WriteOp } from './tables';
 
 const KEY = 'dimroom.v2';
@@ -11,7 +11,10 @@ let fixed = 0;
 export const repairs = () => fixed;
 
 function read(): Data {
-  const text = globalThis.localStorage?.getItem(KEY) ?? null;
+  return decode(globalThis.localStorage?.getItem(KEY) ?? null);
+}
+
+function decode(text: string | null): Data {
   if (text === null) return { entries: [], medicines: [], doses: [], tags: [], settings: { ...DEFAULT_SETTINGS } };
   const d = JSON.parse(text);
   const lists = ['entries', 'medicines', 'doses', 'tags'] as const;
@@ -22,8 +25,14 @@ function read(): Data {
 }
 
 // A failed write throws, like SQLite on a full phone, so the store can tell the user instead of losing it quietly.
+function storage(): Storage {
+  const target = globalThis.localStorage;
+  if (!target) throw new Error('Browser storage is unavailable');
+  return target;
+}
+
 function write(d: Data) {
-  globalThis.localStorage?.setItem(KEY, JSON.stringify(d));
+  storage().setItem(KEY, JSON.stringify(d));
 }
 
 export function loadAll(): Data {
@@ -52,14 +61,23 @@ export function readMeta(key: string): string | null {
   return globalThis.localStorage?.getItem(META + key) ?? null;
 }
 export function writeMeta(key: string, value: string | null) {
-  if (value === null) globalThis.localStorage?.removeItem(META + key);
-  else globalThis.localStorage?.setItem(META + key, value);
+  const target = storage();
+  if (value === null) target.removeItem(META + key);
+  else target.setItem(META + key, value);
 }
 
 // The preview never uses StoreKit. These mirror the native storage interface.
 export const readPlusCopy = () => readMeta('plusCopy');
 export const writePlusCopy = (value: string) => writeMeta('plusCopy', value);
 
-export function replaceAll(d: Data) {
+export function replaceAll(d: Data, resetDamaged = false) {
+  if (resetDamaged) {
+    const target = storage();
+    const text = target.getItem(KEY);
+    if (text !== null) {
+      try { decode(text); }
+      catch { target.setItem(`${KEY}.damaged.${newId()}`, text); }
+    }
+  }
   write(d);
 }

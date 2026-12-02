@@ -120,7 +120,7 @@ test('43bs: a missing-entry route waits for a readable diary before saying it is
   mockReadOff = false;
   await r.rerender(<Entry />);
   expect(r.getByText(/isn't in your diary/)).toBeTruthy();
-  expect(r.getByText('Back')).toBeTruthy();
+  expect(r.getByText('Go back')).toBeTruthy();
 });
 
 test('43dm: Delete everything does not delete entries added during the confirmation', async () => {

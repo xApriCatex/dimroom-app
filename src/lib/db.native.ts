@@ -1,7 +1,8 @@
 // Phone storage: SQLite on the device. Nothing leaves the phone.
+import { Directory, File } from 'expo-file-system';
 import * as SQLite from 'expo-sqlite';
 
-import { type Data, DEFAULT_SETTINGS, type Dose, type Entry, type Medicine, type Settings, type Tag } from './model';
+import { type Data, DEFAULT_SETTINGS, type Dose, type Entry, type Medicine, newId, type Settings, type Tag } from './model';
 import { enc, fromRow, TABLES, type TableName, toRow, type WriteOp } from './tables';
 
 
@@ -23,10 +24,41 @@ const MIGRATIONS = [
 
 // Opened on first use, not when the file loads: a storage error while opening or migrating then throws from loadAll,
 // where the store catches it and keeps saving off (rule 41a), instead of crashing the app before it can start.
+const DIARY = 'dimroom.db';
+const RESET = 'dimroom-reset.db';
+const RESET_READY = 'resetReady';
 let opened: SQLite.SQLiteDatabase | null = null;
+const directory = () => SQLite.defaultDatabaseDirectory && `file://${SQLite.defaultDatabaseDirectory}`;
+const file = (name: string) => directory() ? new File(directory(), name) : null;
+
 function open(): SQLite.SQLiteDatabase {
   if (opened) return opened;
-  const d = SQLite.openDatabaseSync('dimroom.db');
+  const main = file(DIARY);
+  if (main?.exists) {
+    if (main.size === 0) throw new Error('Empty diary database');
+  } else if (main) {
+    const stage = file(RESET)!;
+    if (stage.exists) {
+      // The confirmed replacement committed before the old file moved. A failed rename still leaves it readable.
+      const saved = SQLite.openDatabaseSync(RESET);
+      try {
+        if (!saved.getFirstSync('SELECT value FROM meta WHERE key = ?', RESET_READY)) throw new Error('Incomplete diary reset');
+      } finally { saved.closeSync(); }
+      try { stage.moveSync(main); } catch { return opened = openDiary(RESET); }
+    }
+  }
+  return opened = openDiary(DIARY);
+}
+
+function openDiary(name: string): SQLite.SQLiteDatabase {
+  const d = SQLite.openDatabaseSync(name);
+  try {
+    initialize(d);
+    return d;
+  } catch (e) { d.closeSync(); throw e; }
+}
+
+function initialize(d: SQLite.SQLiteDatabase) {
   // Deleted rows are overwritten in the file, not just marked free, so a deleted note or Delete everything leaves no
   // readable diary text behind in the storage file (rule 42i).
   d.execSync('PRAGMA secure_delete = ON');
@@ -41,8 +73,6 @@ function open(): SQLite.SQLiteDatabase {
   // in the unused gaps of pages still in use. Rebuilding the file once scrubs both; after that, deletes overwrite in
   // place (rule 42i). If the rebuild cannot run (file busy), the next launch tries again.
   scrub(d, !d.getFirstSync("SELECT 1 AS done FROM meta WHERE key = 'scrubbed'"));
-  opened = d;
-  return d;
 }
 
 function scrub(d: SQLite.SQLiteDatabase, always: boolean) {
@@ -70,8 +100,12 @@ export function loadAll(): Data {
 }
 
 export function put(t: TableName, obj: object) {
+  putInto(open(), t, obj);
+}
+
+function putInto(db: SQLite.SQLiteDatabase, t: TableName, obj: object) {
   const cols = TABLES[t].map(c => c[1]);
-  open().runSync(
+  db.runSync(
     `INSERT OR REPLACE INTO ${t} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`,
     toRow(t, obj as Record<string, unknown>) as SQLite.SQLiteBindValue[],
   );
@@ -82,8 +116,11 @@ export function del(t: TableName, id: string) {
 }
 
 export function putSetting(key: string, value: unknown) {
-  open().runSync('INSERT OR REPLACE INTO setting (key, value) VALUES (?, ?)', key, JSON.stringify(value));
+  settingInto(open(), key, value);
 }
+
+const settingInto = (db: SQLite.SQLiteDatabase, key: string, value: unknown) =>
+  db.runSync('INSERT OR REPLACE INTO setting (key, value) VALUES (?, ?)', key, JSON.stringify(value));
 
 /** Several changes as one (QA C3): every one reaches the file or none does, so an attack and its doses are never split
  *  by a refused write or the app closing halfway. */
@@ -125,21 +162,41 @@ export function writePlusCopy(value: string) {
   openPlusCopy().runSync('INSERT OR REPLACE INTO entitlement (id, value) VALUES (1, ?)', value);
 }
 
-/** Replace everything (restore from a backup file, or delete all data with an empty set). */
-export function replaceAll(d: Data) {
-  const db = open();
+function replaceRows(db: SQLite.SQLiteDatabase, d: Data, staged = false) {
   db.withTransactionSync(() => {
     for (const t of Object.keys(TABLES) as TableName[]) db.runSync(`DELETE FROM ${t}`);
     db.runSync('DELETE FROM setting');
-    d.entries.forEach(e => put('entry', e));
-    d.medicines.forEach(m => put('medicine', m));
-    d.doses.forEach(x => put('dose', x));
-    d.tags.forEach(x => put('tag', x));
-    Object.entries(d.settings).forEach(([k, val]) => putSetting(k, val));
+    d.entries.forEach(e => putInto(db, 'entry', e));
+    d.medicines.forEach(m => putInto(db, 'medicine', m));
+    d.doses.forEach(x => putInto(db, 'dose', x));
+    d.tags.forEach(x => putInto(db, 'tag', x));
+    Object.entries(d.settings).forEach(([k, val]) => settingInto(db, k, val));
+    if (staged) db.runSync('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', RESET_READY, '1');
   });
   // Rebuild the file so no freed page from before this version survives (rule 42i); if that fails, the next launch
   // rebuilds it. The app never turns on SQLite's write-ahead log (the journal is the default, deleted on each commit),
   // so the checkpoint is only a guard should that ever change.
   scrub(db, true);
   try { db.execSync('PRAGMA wal_checkpoint(TRUNCATE)'); } catch { /* no write-ahead log in use */ }
+}
+
+/** An explicit wipe can replace a confirmed cut-off or malformed file. A busy/read-only disk is never classified as damaged. */
+export function replaceAll(d: Data, resetDamaged = false) {
+  try { replaceRows(open(), d); }
+  catch (e) {
+    const main = file(DIARY);
+    if (!resetDamaged || !main?.exists || !/empty diary database|file is not a database|database disk image is malformed/i.test(String(e))) throw e;
+    if (opened) { opened.closeSync(); opened = null; }
+    const staged = openDiary(RESET);
+    try { replaceRows(staged, d, true); } finally { staged.closeSync(); }
+
+    const archive = new Directory(directory(), `dimroom-damaged-${newId()}`);
+    archive.create();
+    const files = ['', '-journal', '-wal', '-shm'].map(suffix => ({ name: DIARY + suffix, source: file(DIARY + suffix)! }))
+      .filter(({ source }) => source.exists);
+    for (const { name, source } of files) source.copySync(new File(archive, name));
+    // Move the database last. Before that point a restart still sees the original, and afterwards it sees the staged reset.
+    for (const { name, source } of files.reverse()) source.moveSync(new File(archive, `${name}.source`));
+    try { file(RESET)!.moveSync(main); } catch { /* open() can read the committed staging database on the next attempt */ }
+  }
 }

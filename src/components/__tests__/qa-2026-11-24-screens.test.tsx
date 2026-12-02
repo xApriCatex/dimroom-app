@@ -44,6 +44,7 @@ jest.mock('@/lib/store', () => ({
   readyToExport: () => true,
   setSetting: (...a: unknown[]) => mockSetSetting(...a),
   useUnsaved: () => mockSaving.unsaved,
+  useSavingIsOff: () => false,
   retryPending: () => mockRetry(),
 }));
 
