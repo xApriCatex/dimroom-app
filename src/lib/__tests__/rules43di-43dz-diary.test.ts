@@ -30,7 +30,7 @@ afterEach(() => jest.useRealTimers());
 
 test('43di: the diary snapshot has exactly one writer after initialization', () => {
   const source = readFileSync(join(__dirname, '..', 'store.ts'), 'utf8');
-  const assignments = source.match(/^\s*data\s*=(?!=)[^\n]+/gm) ?? [];
+  const assignments = source.match(/(?<![\w.])data\s*=(?!=)[^\n]+/g) ?? [];
   expect(assignments).toHaveLength(1);
   expect(source).toMatch(/function commit\([^)]*\)\s*{\s*data\s*=/);
 });
@@ -53,11 +53,35 @@ test('43dk: a successful reset while read-locked supersedes the queued edits', (
   const { store, db, storage } = start(true);
   store.setSetting('reportNotes', 'unsaved change');
   expect(store.deleteEverything()).toBe(true);
+  expect(db.replaceAll).toHaveBeenCalledWith(expect.anything(), true);
   storage.unreadable = false;
   expect(store.retryRead()).toBe(true);
   expect(store.getData().settings.reportNotes).toBe('');
   expect(db.batch).not.toHaveBeenCalled();
   expect(storage.data.settings.reportNotes).toBe('');
+});
+
+test('43dm: a destructive action cannot flush half of a grouped save', () => {
+  const { store, db } = start();
+  store.together(() => {
+    store.startAttack(1);
+    expect(store.deleteEverything()).toBe(false);
+    expect(db.batch).not.toHaveBeenCalled();
+  });
+  expect(store.getData().entries).toHaveLength(1);
+  expect(db.batch).toHaveBeenCalledTimes(1);
+});
+
+test('43dw: removal takes only the entry and the linked doses the screen showed', () => {
+  const { store } = start();
+  const first = store.startAttack(1);
+  const m = store.saveMedicine({ name: 'Ibuprofen' });
+  const dose = store.addDose(m.id, first.id);
+  expect(store.removeEntry(first.id, first, [])).toBe(false);
+  store.updateDose(dose.id, { relief: 'good' });
+  store.removeDose(dose.id, dose);
+  expect(store.getData().doses).toHaveLength(1);
+  expect(store.getData().entries).toHaveLength(1);
 });
 
 test('43be / 43dm: a destructive action waits for owed writes instead of discarding them', () => {

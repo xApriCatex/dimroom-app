@@ -18,6 +18,14 @@ const stuck = new Set<string>();
 let clearPending = false;
 let notePending = false;
 const owed = () => new File(Paths.document, 'cleanup-owed');
+const writing = new Map<string, Promise<void>>();
+
+function writeTo(uri: string, work: () => Promise<void>) {
+  const previous = writing.get(uri);
+  const next = previous ? previous.catch(() => {}).then(work) : work();
+  writing.set(uri, next);
+  return next.finally(() => { if (writing.get(uri) === next) writing.delete(uri); });
+}
 
 async function remove(uri: string) {
   try { await deleteAsync(uri, { idempotent: true }); stuck.delete(uri); }
@@ -118,16 +126,19 @@ export async function sharePdf(html: string, name: string, allowed: () => boolea
   // Re-read #5: Plus is asked first, so a report no longer allowed is deleted even if the person has left the app.
   if (!allowed()) { await discard(made); return; }
   const dest = new File(Paths.cache, name);
-  try {
-    replace(dest);
-    await made.move(dest);
-  } catch (e) {
-    await discard(made); // a move that failed leaves the printed file where it was
-    throw e;
-  }
-  if (mine !== wipes || !allowed()) { await discard(dest); return; }
-  if (AppState.currentState !== 'active') return;
-  await Sharing.shareAsync(dest.uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: 'Share report' });
+  await writeTo(dest.uri, async () => {
+    if (mine !== wipes || !allowed()) { await discard(made); return; }
+    try {
+      replace(dest);
+      await made.move(dest);
+    } catch (e) {
+      await discard(made); // a move that failed leaves the printed file where it was
+      throw e;
+    }
+    if (mine !== wipes || !allowed()) { await discard(dest); return; }
+    if (AppState.currentState !== 'active') return;
+    await Sharing.shareAsync(dest.uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: 'Share report' });
+  });
 }
 
 export async function shareText(text: string, name: string, mimeType: string) {
@@ -137,12 +148,15 @@ export async function shareText(text: string, name: string, mimeType: string) {
   if (mine !== wipes) return;
   if (running) throw new Error('Dimroom is still clearing old files. Try again.');
   const f = new File(Paths.cache, name);
-  replace(f);
-  f.create();
-  await f.write(text); // a promise from Expo 58 on (rule 43d): share only once written
-  if (mine !== wipes) { await discard(f); return; }
-  if (AppState.currentState !== 'active') return;
-  await Sharing.shareAsync(f.uri, { mimeType, dialogTitle: 'Save or send' });
+  await writeTo(f.uri, async () => {
+    if (mine !== wipes) return;
+    replace(f);
+    f.create();
+    await f.write(text); // a promise from Expo 58 on (rule 43d): share only once written
+    if (mine !== wipes) { await discard(f); return; }
+    if (AppState.currentState !== 'active') return;
+    await Sharing.shareAsync(f.uri, { mimeType, dialogTitle: 'Save or send' });
+  });
 }
 
 /** Codex read of 1.0.1, finding 3: Delete everything notes the clean-up on disk before the diary goes, so an app

@@ -44,7 +44,7 @@ function run(storage = disk(), getActiveSubscriptions = jest.fn(async (): Promis
     jest.spyOn(AppState, 'addEventListener').mockImplementation(((_: string, f: typeof foreground) => { foreground = f; return { remove() {} }; }) as never);
     plus = require('../plus.native');
   });
-  return { plus, peek: plus.usePlus, foreground: () => foreground('active'), buyEvent: () => landed({ productId: YEAR, expirationDateIOS: Date.now() + DAY }),
+  return { plus, peek: plus.usePlus, foreground: () => foreground('active'), buyEvent: (over = {}) => landed({ productId: YEAR, expirationDateIOS: Date.now() + DAY, ...over }),
     fetchProducts, finishTransaction, requestPurchase, getActiveSubscriptions, restorePurchases };
 }
 
@@ -219,4 +219,50 @@ test('43bu: a stale buy tap cannot start a purchase while prices load or after t
   expect(app.fetchProducts).toHaveBeenCalledTimes(3);
   await app.plus.buyPlus(YEAR);
   expect(app.requestPurchase).toHaveBeenCalledTimes(1);
+});
+
+test('43bq: purchase after a refund in the same millisecond survives restart with one copy available', async () => {
+  const storage = disk();
+  const first = run(storage);
+  await first.plus.startPlus();
+  storage.db.writePlusCopy.mockImplementation(() => { throw new Error('busy'); });
+  first.getActiveSubscriptions.mockImplementation(offline);
+  await first.buyEvent();
+  const reopened = run(storage, jest.fn(offline));
+  await reopened.plus.startPlus();
+  expect(reopened.plus.plusNow()).toBe(true);
+});
+
+test('43dq: expired and revoked transactions do not unlock Plus when StoreKit cannot be reached', async () => {
+  const app = run(disk(), jest.fn(offline));
+  await app.plus.startPlus();
+  await app.buyEvent({ expirationDateIOS: Date.now() - 1 });
+  await app.buyEvent({ revocationDateIOS: Date.now() - 1 });
+  expect(app.plus.plusNow()).toBe(false);
+  expect(app.finishTransaction).not.toHaveBeenCalled();
+});
+
+test('43di: seeded arrival orders keep a purchase and the latest fetched price independent', async () => {
+  let seed = 0x43be;
+  for (let round = 0; round < 12; round++) {
+    const app = run();
+    await app.plus.startPlus();
+    const prior = deferred<ReturnType<typeof active>>();
+    const oldPrice = deferred<typeof products>();
+    const newPrice = deferred<typeof products>();
+    app.getActiveSubscriptions.mockReturnValueOnce(prior.promise).mockImplementation(offline);
+    app.fetchProducts.mockReturnValueOnce(oldPrice.promise).mockReturnValueOnce(newPrice.promise);
+    const old = app.plus.refreshPlus();
+    const outdated = app.plus.loadOffers();
+    const latest = app.plus.loadOffers();
+    const arrivals = [() => prior.resolve([]), () => oldPrice.resolve(products),
+      () => newPrice.resolve([{ ...products[0], displayPrice: '£30' }]), () => { void app.buyEvent(); }];
+    while (arrivals.length) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      arrivals.splice((seed >>> 8) % arrivals.length, 1)[0]();
+      await jest.advanceTimersByTimeAsync(0);
+    }
+    await Promise.all([old, outdated, latest]);
+    expect(app.peek()).toMatchObject({ has: true, offers: [{ price: '£30' }] });
+  }
 });

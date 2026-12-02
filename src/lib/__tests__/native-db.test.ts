@@ -126,6 +126,16 @@ test('43dn: after promotion fails with the original out of the way the next laun
   expect(load().loadAll()).toEqual(empty());
 });
 
+test('43dn: a failed staged write leaves the original and does not install the staging database', () => {
+  const name = join(fake().dir, 'dimroom.db');
+  writeFileSync(name, 'damaged diary');
+  const bad = empty();
+  bad.entries = [{ ...diary().entries[0], id: null as unknown as string }]; // SQLite refuses the middle of the transaction
+  expect(() => load().replaceAll(bad, true)).toThrow(/NOT NULL/);
+  expect(readFileSync(name, 'utf8')).toBe('damaged diary');
+  expect(() => load().loadAll()).toThrow();
+});
+
 test('43be: the Plus answer is persisted in a separate SQLite file even when the diary DB is unreadable', () => {
   const name = join(fake().dir, 'dimroom.db');
   writeFileSync(name, 'damaged diary');

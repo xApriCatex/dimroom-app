@@ -11,6 +11,7 @@ let mockListFails = false;
 let mockListWait: Promise<void> | undefined;
 let mockNoteRefused = false;
 let mockWrite: () => unknown = () => undefined;
+let mockMove: (() => Promise<void>) | undefined;
 const mockNoteAtDelete: boolean[] = []; // for each cache file deleted: was the clean-up already noted on disk?
 const mockShareAsync = jest.fn(async (_uri: string) => {});
 const yes = () => true;
@@ -33,7 +34,7 @@ jest.mock('expo-file-system', () => {
       if (this.uri.startsWith('cache/')) mockNoteAtDelete.push(mockDisk.has('document/cleanup-owed'));
       mockDisk.delete(this.uri);
     }
-    move(to: File) { mockDisk.delete(this.uri); mockDisk.add(to.uri); this.uri = to.uri; }
+    async move(to: File) { if (mockMove) await mockMove(); mockDisk.delete(this.uri); mockDisk.add(to.uri); this.uri = to.uri; }
     create() {
       if (mockNoteRefused && this.uri === 'document/cleanup-owed') throw new Error('full');
       mockDisk.add(this.uri);
@@ -79,6 +80,7 @@ beforeEach(() => {
   mockListWait = undefined;
   mockNoteRefused = false;
   mockWrite = () => undefined;
+  mockMove = undefined;
   mockShareAsync.mockClear();
   jest.isolateModules(() => {
     require('react-native').AppState.currentState = 'active'; // the fresh stand-in has none (rule 43l)
@@ -115,6 +117,24 @@ test('an old report finishing after the wipe does not delete the new report made
   await old;
   expect(mockShareAsync).toHaveBeenCalledTimes(1);
   expect([...mockDisk]).toEqual(['cache/Dimroom report.pdf']); // the new one is still there for the share sheet
+});
+
+test('43dp: an old move landing after a wipe cannot replace or delete a newer report at the same path', async () => {
+  let finishMove!: () => void;
+  const inMove = new Promise<void>(began => {
+    mockMove = () => new Promise<void>(yes => { finishMove = yes; mockMove = undefined; began(); });
+  });
+  const old = share.sharePdf('old', 'same.pdf', yes);
+  mockPrints[0]();
+  await inMove;
+  await share.clearFiles();
+  const fresh = share.sharePdf('new', 'same.pdf', yes);
+  mockPrints[1]();
+  await new Promise(resolve => setImmediate(resolve));
+  finishMove();
+  await Promise.all([fresh, old]);
+  expect(mockShareAsync).toHaveBeenCalledTimes(1);
+  expect([...mockDisk]).toEqual(['cache/same.pdf']);
 });
 
 test('a report the system still had open when Delete everything ran is deleted on the next try', async () => {
@@ -224,6 +244,25 @@ test('43dz: a failed delete stays owed and Try again works even if the cleanup n
   mockLocked.clear();
   expect(await share.finishCleanup()).toBe(true);
   expect([...mockDisk]).toEqual([]);
+});
+
+test('43dj / 43dv: Try again queues behind the older sweep without starting a new warning clock', async () => {
+  jest.useFakeTimers();
+  try {
+    let rejectOld!: (err: Error) => void;
+    mockListWait = new Promise<void>((_, reject) => { rejectOld = reject; });
+    mockDisk.add('cache/a.csv');
+    const first = share.clearFiles();
+    await jest.advanceTimersByTimeAsync(4000);
+    const retry = share.finishCleanup();
+    await jest.advanceTimersByTimeAsync(1000);
+    await expect(first).resolves.toBe(false);
+    await expect(retry).resolves.toBe(false);
+    mockListWait = undefined;
+    rejectOld(new Error('old failure'));
+    await jest.advanceTimersByTimeAsync(0);
+    expect([...mockDisk]).toEqual([]);
+  } finally { jest.useRealTimers(); }
 });
 
 test('Delete everything notes the clean-up on disk before deleting anything, so an app closed halfway still finishes', async () => {

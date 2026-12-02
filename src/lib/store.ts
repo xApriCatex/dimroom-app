@@ -54,6 +54,7 @@ function flush(): boolean {
 
 /** Tries the unsaved changes again (the app came back, or the half-minute retry). */
 export function retryPending(): boolean {
+  if (grouping) return false;
   if (unreadable || !pending.size) return !pending.size;
   const ok = flush();
   listeners.forEach(l => l());
