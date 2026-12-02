@@ -53,16 +53,47 @@ afterEach(() => { jest.useRealTimers(); jest.restoreAllMocks(); });
 
 test('43be: a refused primary write keeps Plus after an offline restart and is retried on return', async () => {
   const storage = disk();
-  storage.db.writeMeta.mockImplementationOnce(() => { throw new Error('busy'); });
+  const writable = storage.db.writeMeta.getMockImplementation()!;
+  storage.db.writeMeta.mockImplementation(() => { throw new Error('busy'); });
   const first = run(storage, jest.fn(async () => active()));
   await first.plus.startPlus();
   expect(storage.primary.has(KEY)).toBe(false);
   const reopened = run(storage, jest.fn(offline));
   await reopened.plus.startPlus();
   expect(reopened.plus.plusNow()).toBe(true);
+  storage.db.writeMeta.mockImplementation(writable);
+  reopened.getActiveSubscriptions.mockReturnValueOnce(new Promise(() => {}));
   reopened.foreground();
   await jest.advanceTimersByTimeAsync(0);
   expect(storage.primary.has(KEY)).toBe(true);
+});
+
+test('43bu: an offline read of one copy never overwrites a newer refund in a temporarily unreadable copy', async () => {
+  const storage = disk();
+  const at = Date.now() - 1000;
+  storage.primary.set(KEY, JSON.stringify({ at, until: at + DAY }));
+  const refunded = JSON.stringify({ at: at + 1, until: null });
+  storage.backup.set(KEY, refunded);
+  storage.db.readPlusCopy.mockImplementationOnce(() => { throw new Error('busy'); });
+  const app = run(storage, jest.fn(offline));
+  await app.plus.startPlus();
+  expect(storage.backup.get(KEY)).toBe(refunded);
+  app.foreground();
+  await jest.advanceTimersByTimeAsync(0);
+  expect(app.plus.plusNow()).toBe(false);
+});
+
+test('43dq: Restore can report an owned answer when a later check failed to answer', async () => {
+  const app = run();
+  await app.plus.startPlus();
+  const old = deferred<ReturnType<typeof active>>();
+  app.getActiveSubscriptions.mockReturnValueOnce(old.promise).mockImplementationOnce(offline);
+  const restoring = app.plus.restorePlus();
+  await jest.advanceTimersByTimeAsync(0);
+  await app.plus.refreshPlus();
+  old.resolve(active());
+  await expect(restoring).resolves.toBe('plus');
+  expect(app.plus.plusNow()).toBe(true);
 });
 
 test.each(['primary', 'backup'] as const)('43bq: a refund wins after a failed %s write and offline restart', async refused => {

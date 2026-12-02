@@ -59,8 +59,7 @@ function retry(requested = false): Promise<boolean> | undefined {
         const mine = wipes;
         try {
           const names = await readDirectoryAsync(Paths.cache.uri);
-          const base = Paths.cache.uri.replace(/\/$/, '');
-          names.forEach(name => stuck.add(`${base}/${encodeURIComponent(name)}`));
+          names.forEach(name => stuck.add(Paths.join(Paths.cache, name)));
           if (mine === wipes) clearPending = false;
         } catch { /* a new attempt must list the cache again */ }
       }

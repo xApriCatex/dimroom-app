@@ -9,7 +9,7 @@ import { TimeField } from '@/components/time-field';
 import { Body, Button, Card, Chip, Chips, Field, H2, HEADING_MAX, Muted, NotFound, Screen } from '@/components/ui';
 import { dateKey, duration, entryDayMs, menuLabels, noonOf, ongoing, RELIEF_NAME, type Entry, type Relief } from '@/lib/model';
 import {
-  addDose, endAttack, removeDose, removeEntry, saveMedicine, together, toggleTag, updateDose, updateEntry, useData, useNow,
+  addDose, endAttack, removeDose, removeEntry, saveMedicine, together, toggleTag, updateDose, updateEntry, useData, useNow, useSavingIsOff,
 } from '@/lib/store';
 import { C, F, SEV, SEV_NAME, SEV_TEXT } from '@/theme';
 
@@ -24,12 +24,13 @@ function doseTime(e: Entry, at = Date.now()) {
 export default function EntryScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const d = useData();
+  const off = useSavingIsOff();
   const now = useNow();
   const e = d.entries.find(x => x.id === id);
   const [adding, setAdding] = useState(false);
   const [newMed, setNewMed] = useState('');
 
-  if (!e) return <NotFound message="This entry isn't in your diary. It may have been deleted." />;
+  if (!e) return off ? <Screen>{null}</Screen> : <NotFound message="This entry isn't in your diary. It may have been deleted." />;
 
   const isAttack = e.kind === 'attack';
   const doses = d.doses.filter(x => x.entryId === e.id).sort((a, b) => a.takenAt - b.takenAt);

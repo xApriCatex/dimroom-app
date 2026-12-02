@@ -143,6 +143,8 @@ function loadPlus(iap: Record<string, unknown>) {
   const handlers: ((s: string) => void)[] = [];
   let plus!: Plus;
   jest.isolateModules(() => {
+    let kept: string | null = null;
+    jest.doMock('../db', () => ({ readMeta: () => kept, writeMeta: (_: string, v: string) => { kept = v; } }));
     jest.doMock('expo-iap', () => ({
       ErrorCode: { UserCancelled: 'user-cancelled' },
       purchaseUpdatedListener: jest.fn(), purchaseErrorListener: jest.fn(), finishTransaction: jest.fn(),
@@ -155,7 +157,7 @@ function loadPlus(iap: Record<string, unknown>) {
     jest.spyOn(rn.AppState, 'addEventListener').mockImplementation(((_: string, h: (s: string) => void) => { handlers.push(h); return { remove() {} }; }) as never);
     plus = require('../plus.native');
   });
-  const foreground = async () => { handlers.forEach(h => h('active')); await new Promise(r => setTimeout(r, 0)); };
+  const foreground = async () => { handlers.forEach(h => h('active')); await new Promise(r => setImmediate(r)); };
   return { plus, foreground };
 }
 // usePlus is a hook; outside a screen the store hook simply returns its current snapshot (mocked in loadPlus).
@@ -164,7 +166,7 @@ const peek = (plus: Plus) => plus.usePlus();
 const active = (productId = 'app.dimroom.plus.yearly', isActive = true) => [{ productId, isActive }];
 
 describe('Dimroom Plus on the phone', () => {
-  beforeEach(() => jest.useFakeTimers({ doNotFake: ['setTimeout', 'nextTick', 'setImmediate', 'queueMicrotask'] }));
+  beforeEach(() => jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] }));
   afterEach(() => jest.useRealTimers());
 
   test('an active subscriber has Plus and sees both prices', async () => {
@@ -246,7 +248,7 @@ describe('Dimroom Plus on the phone', () => {
 // ---------------- checklist pass, 7 Nov 2026 ----------------
 describe('checklist pass', () => {
   // startPlus and useNow start intervals; fake ones end with the test instead of keeping jest from exiting.
-  beforeEach(() => jest.useFakeTimers({ doNotFake: ['setTimeout', 'nextTick', 'setImmediate', 'queueMicrotask'] }));
+  beforeEach(() => jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] }));
   afterEach(() => jest.useRealTimers());
   test('rule 10: an older "not subscribed" answer that arrives late does not lock a purchase that just went through', async () => {
     let answerOld!: (v: { productId: string; isActive: boolean }[]) => void;

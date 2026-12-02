@@ -51,7 +51,7 @@ jest.mock('expo-file-system', () => {
     if (mockListFails) throw new Error('busy');
     return [...[...mockDisk].filter(inCache).map(u => new File(u)), ...[...mockDirs].map(u => new Directory(u))];
   } };
-  return { File, Directory, Paths: { cache, document: { uri: 'document' } } };
+  return { File, Directory, Paths: { cache, document: { uri: 'document' }, join: (dir: { uri: string }, name: string) => `${dir.uri}/${name}` } };
 });
 jest.mock('expo-file-system/legacy', () => ({
   readDirectoryAsync: async () => {

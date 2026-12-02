@@ -8,13 +8,15 @@ type Kit = Record<string, jest.Mock> & { ErrorCode: { UserCancelled: string } };
 
 const YEAR = 'app.dimroom.plus.yearly', MONTH = 'app.dimroom.plus.monthly';
 const active = [{ productId: YEAR, isActive: true }];
-const tick = () => new Promise(r => setTimeout(r, 0));
+const tick = () => new Promise(r => setImmediate(r));
 
 function load(over: Record<string, unknown> | null) {
   const handlers: ((s: string) => void)[] = [];
   const screen: { subscribe?: (l: () => void) => () => void } = {};
   let plus!: Plus, kit!: Kit, openURL!: jest.Mock;
   jest.isolateModules(() => {
+    let kept: string | null = null;
+    jest.doMock('../db', () => ({ readMeta: () => kept, writeMeta: (_: string, v: string) => { kept = v; } }));
     if (over) {
       jest.doMock('expo-iap', () => ({
         ErrorCode: { UserCancelled: 'user-cancelled' },
@@ -44,12 +46,12 @@ function load(over: Record<string, unknown> | null) {
   return { plus, kit, openURL, appState, peek, screen };
 }
 
-beforeEach(() => jest.useFakeTimers({ doNotFake: ['setTimeout', 'nextTick', 'setImmediate', 'queueMicrotask'] }));
+beforeEach(() => jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] }));
 afterEach(() => jest.useRealTimers());
 
 test('before the App Store answers: checking, no prices, nothing busy', () => {
   const { peek } = load({});
-  expect(peek()).toEqual({ status: 'checking', offers: [], busy: false, error: null, checkError: null, has: false });
+  expect(peek()).toEqual({ status: 'checking', offers: [], loadingOffers: true, busy: false, error: null, checkError: null, has: false });
 });
 
 test("buying asks Apple's sheet for that plan as a subscription, clears an old error, and a second tap while it is open does nothing", async () => {

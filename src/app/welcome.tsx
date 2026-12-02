@@ -27,6 +27,7 @@ export default function Welcome() {
             <Button label="Attacks that start and stop" onPress={() => choose(false)} />
             <Button label="A headache most days" onPress={() => choose(true)} />
             <Button label="Both" onPress={() => choose(true)} />
+            <Muted>Daily ratings are part of Dimroom Plus.</Muted>
           </Card>
           <Muted>You can change this any time in Settings. Dimroom is a diary, not medical advice.</Muted>
         </>

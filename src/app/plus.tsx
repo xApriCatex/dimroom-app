@@ -12,7 +12,7 @@ import { C, F } from '@/theme';
 const TERMS = 'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/';
 
 const FEATURES: [string, string][] = [
-  ['Doctor report', 'A two-page PDF of your headache days, calendar, medicines and notes.'],
+  ['Doctor report', 'A PDF summary of your headache days, calendar, medicines and notes.'],
   ['Daily mode', "Rate each day in one tap, for headaches that don't start and stop."],
   ['Medicine limits', "See how many of your doctor's days a month you've used."],
 ];

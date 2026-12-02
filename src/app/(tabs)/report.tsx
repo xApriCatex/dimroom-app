@@ -1,4 +1,4 @@
-// Doctor report: pick a period, add notes for the appointment, share a two-page PDF.
+// Doctor report: pick a period, add notes for the appointment, share a PDF summary.
 import { router } from 'expo-router';
 import { useState } from 'react';
 
@@ -38,7 +38,7 @@ export default function Report() {
   return (
     <Screen>
       <Title>Report</Title>
-      <Muted>Two pages your doctor can read in a minute: headache days, a calendar, medicine use, and your notes.</Muted>
+      <Muted>A summary for your doctor of headache days, medicine use, your calendar and your notes.</Muted>
 
       {d.entries.length === 0 && (
         <Muted>Nothing logged yet. The report fills in as you log headaches; you can still make one now to see what your doctor will get.</Muted>

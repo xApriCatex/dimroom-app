@@ -53,7 +53,7 @@ export function plusNow() {
 // once it has ended, or the clock has been set back before the answer, they don't.
 const KEPT = 'plusUntil';
 type Record = { at: number; checkedAt?: number; until: number | null };
-type Copy = { read: () => string | null; write: (text: string) => void; saved: boolean };
+type Copy = { read: () => string | null; write: (text: string) => void; saved: boolean; unreadable?: boolean };
 const copies: Copy[] = [
   { read: () => db.readMeta(KEPT), write: text => db.writeMeta(KEPT, text), saved: false },
   { read: () => db.readPlusCopy(), write: text => db.writePlusCopy(text), saved: false },
@@ -70,32 +70,35 @@ function watchEnd() {
   const ms = until - Date.now();
   ending = setTimeout(() => { if (inPeriod()) return watchEnd(); set({}); void refreshPlus(); }, Math.max(0, Math.min(ms + 1000, 2_000_000_000)));
 }
-function readCopy(copy: Copy): Record | null {
+function readCopy(copy: Copy): Record | null | undefined {
   try {
     const v = JSON.parse(copy.read() ?? 'null') as Record | null;
-    return v && Number.isFinite(v.at) && Number.isFinite(v.checkedAt ?? v.at) &&
-      (v.until === null || (Number.isFinite(v.until) && v.until > (v.checkedAt ?? v.at))) ? v : null;
-  } catch { return null; }
+    if (v === null) return null;
+    if (Number.isFinite(v.at) && Number.isFinite(v.checkedAt ?? v.at) &&
+      (v.until === null || (Number.isFinite(v.until) && v.until > (v.checkedAt ?? v.at)))) return v;
+  } catch { /* unreadable: only a fresh store answer can replace this copy */ }
 }
 function readKept() {
-  if (record) return;
+  if (answered) return;
   const values = copies.map(readCopy);
   values.forEach(v => {
     if (v && (!record || v.at > record.at || (v.at === record.at && v.until === null))) record = v;
   });
-  copies.forEach((c, i) => { c.saved = !!record && values[i]?.at === record.at && values[i]?.until === record.until; });
+  copies.forEach((c, i) => {
+    c.unreadable = values[i] === undefined;
+    c.saved = !!record && values[i]?.at === record.at && values[i]?.until === record.until;
+  });
 }
 function persist() {
   if (!record) return false;
   const text = JSON.stringify(record);
   for (const copy of copies) {
-    if (copy.saved) continue;
+    if (copy.saved || (copy.unreadable && !answered)) continue;
     try { copy.write(text); copy.saved = true; } catch { /* this copy is still owed */ }
   }
   return copies.some(c => c.saved);
 }
 function keep(subs: { expirationDateIOS?: number | null }[] | null) {
-  readKept();
   const now = Date.now();
   const ends = subs?.map(s => s.expirationDateIOS).filter((n): n is number => typeof n === 'number' && n > now);
   until = ends ? (ends.length ? Math.max(...ends) : now + 86_400_000) : null;
@@ -152,6 +155,7 @@ async function check(): Promise<Answer> {
     const subs = (await within(iap.getActiveSubscriptions(SKUS), ASK_MS)).filter(s => s.isActive && SKUS.includes(s.productId));
     const answer = subs.length ? 'plus' : 'free';
     if (mine < answered) return answer;
+    readKept();
     answered = mine;
     keep(subs.length ? subs : null);
     set({ status: answer, checkError: null });
@@ -186,6 +190,7 @@ export async function startPlus() {
         const ios = p as IAP.PurchaseIOS;
         const expires = ios.expirationDateIOS;
         if (!ios.revocationDateIOS && (expires == null || expires > Date.now())) {
+          readKept();
           answered = ++asked;
           const saved = keep([ios]);
           set({ status: 'plus', checkError: null });
@@ -285,12 +290,14 @@ export async function restorePlus(): Promise<'plus' | 'none' | 'failed' | 'busy'
   if (state.busy || restoring) return 'busy'; // finding 5: a second tap while one is out starts nothing
   restoring = true;
   set({ busy: true, error: null });
+  const before = answered;
   let synced = true;
   let answer: Answer;
   try {
     try { await within(iap.restorePurchases(), RESTORE_MS); } catch { synced = false; }
-    void refreshPlus();
+    await refreshPlus();
     answer = await settled();
+    if (answered > before) answer = plusNow() ? 'plus' : 'free';
   } finally {
     restoring = false;
     set({ busy: false });
