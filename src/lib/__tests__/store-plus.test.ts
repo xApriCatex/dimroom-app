@@ -74,9 +74,10 @@ describe('the diary store', () => {
       settings: { onboarded: true, dailyMode: false, haptics: true, reportNotes: '', reportMonths: 3 } }));
     expect(store.retryRead()).toBe(true);
     expect(store.savingIsOff()).toBe(false);
-    expect(store.getData().tags.map(t => t.label)).toEqual(['Nausea']); // the real diary, not the unsaved stand-in
+    expect(store.getData().tags.map(t => t.label)).toEqual(['Nausea']);
+    expect(store.getData().entries.map(e => e.severity)).toEqual([2]); // queued edits merge over the recovered diary
     store.startAttack(3);
-    expect(db.put).toHaveBeenCalledTimes(1);
+    expect(db.put).toHaveBeenCalledTimes(3); // the queued attack and medicine plus the new attack
   });
 
   test('rule 41a: restoring a backup is a deliberate replacement, so it is allowed and switches saving back on', () => {
