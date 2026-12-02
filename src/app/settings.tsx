@@ -68,11 +68,12 @@ export default function Settings() {
     if (!readyToReplace()) return;
     // Before the diary goes, so a clean-up cut short is finished at the next launch (finding 3). If the note can't be
     // written, the files are cleared first instead, so no closing of the app can leave them behind (re-read).
-    if (!oweCleanup()) clearFiles();
+    const noted = oweCleanup();
+    if (!noted && await clearFiles() === false) return;
     if (!deleteEverything(d)) {
       settleCleanup();
       notify("Couldn't delete", "Dimroom couldn't write to this phone's storage, so nothing was deleted. Your diary is as it was.");
-    } else clearFiles();
+    } else if (noted) void clearFiles();
   };
 
   return (

@@ -1,9 +1,12 @@
 // Getting files out of (and back into) the phone: the share sheet for the PDF, spreadsheet and backup; the file picker to restore.
 import * as DocumentPicker from 'expo-document-picker';
 import { File, Paths } from 'expo-file-system';
+import { deleteAsync, readDirectoryAsync } from 'expo-file-system/legacy';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { AppState } from 'react-native';
+
+import { setCleanupStatus } from './cleanup-status';
 
 // Delete everything can be tapped while a report is still being made (rule 42i). Each wipe bumps this count; a file
 // finished after a wipe is deleted, not shared, so a report of the deleted diary never opens or stays behind.
@@ -11,55 +14,84 @@ let wipes = 0;
 // Files and folders that could not be deleted (the system still had them open) and a cache that could not be listed:
 // tried again on the next share, export or wipe, and at the next launch (a note on disk says a clean-up is owed), so a
 // deleted diary's report does not stay behind for good.
-type Removable = { uri: string; exists: boolean; delete(): void };
-const stuck = new Map<string, Removable>();
+const stuck = new Set<string>();
 let clearPending = false;
+let notePending = false;
 const owed = () => new File(Paths.document, 'cleanup-owed');
 
-function remove(f: Removable) {
-  try { if (f.exists) f.delete(); stuck.delete(f.uri); } catch { stuck.set(f.uri, f); }
+async function remove(uri: string) {
+  try { await deleteAsync(uri, { idempotent: true }); stuck.delete(uri); }
+  catch { stuck.add(uri); }
 }
 
 function noteOwed() {
   try {
     const n = owed();
     if (clearPending || stuck.size) { if (!n.exists) n.create(); } else if (n.exists) n.delete();
-  } catch { /* the note is a backup for the in-memory list; this run still retries */ }
+    notePending = false;
+  } catch { notePending = true; }
 }
 
 // The note on disk is read once per run, at launch or the first share: it speaks of an earlier run's files, and files
 // made in this run after that are not to be wiped again because an old one is still stuck (Codex read 3).
 let lastRunChecked = false;
+let running: Promise<boolean> | undefined;
+let again = false;
+const CLEANUP_MS = 5000;
+const hasWork = () => clearPending || stuck.size > 0 || notePending;
 
-function retry() {
-  let fromLastRun = false;
+function retry(requested = false): Promise<boolean> | undefined {
   if (!lastRunChecked) {
-    lastRunChecked = true;
-    try { fromLastRun = owed().exists; } catch {}
+    try { clearPending ||= owed().exists; lastRunChecked = true; }
+    catch { setCleanupStatus('failed'); return Promise.resolve(false); }
   }
-  if (clearPending || fromLastRun) clearFiles(false);
-  else { for (const f of [...stuck.values()]) remove(f); noteOwed(); }
+  if (running) { again ||= requested; return running; }
+  if (!hasWork()) return;
+
+  let timer: ReturnType<typeof setTimeout>;
+  const deadline = new Promise<false>(resolve => {
+    timer = setTimeout(() => { setCleanupStatus('waiting'); resolve(false); }, CLEANUP_MS);
+  });
+  const job = (async () => {
+    do {
+      again = false;
+      if (clearPending) {
+        const mine = wipes;
+        try {
+          const names = await readDirectoryAsync(Paths.cache.uri);
+          const base = Paths.cache.uri.replace(/\/$/, '');
+          names.forEach(name => stuck.add(`${base}/${encodeURIComponent(name)}`));
+          if (mine === wipes) clearPending = false;
+        } catch { /* a new attempt must list the cache again */ }
+      }
+      for (const uri of [...stuck]) await remove(uri);
+      noteOwed();
+    } while (again && hasWork());
+    return !hasWork();
+  })().then(ok => { setCleanupStatus(ok ? 'idle' : 'failed'); return ok; })
+    .finally(() => { clearTimeout(timer); running = undefined; });
+  running = Promise.race([job, deadline]);
+  return running;
 }
 
 /** At launch: finishes a clean-up a wipe in an earlier run could not complete. */
 export function finishCleanup() {
-  retry();
+  return retry(true) ?? Promise.resolve(true);
 }
 
 // A new file is about to take this place: whatever was owed a deletion there has gone, and the new file must not be.
 function replace(dest: File) {
   if (dest.exists) dest.delete();
-  stuck.delete(dest.uri);
-  noteOwed();
+  if (stuck.delete(dest.uri)) { noteOwed(); if (!hasWork()) setCleanupStatus('idle'); }
 }
 
+async function discard(file: File) {
+  await remove(file.uri);
+  noteOwed();
+  if (hasWork() && !running) setCleanupStatus('failed');
+}
 // Rule 43l: checked again just before the share sheet opens. A file finished after a wipe is deleted (rule 42i), and
 // one finished after the person left the app is kept for the next tap but never shown over another app.
-function stillWanted(mine: number, file: File): boolean {
-  if (mine !== wipes) { remove(file); noteOwed(); return false; }
-  return AppState.currentState === 'active';
-}
-
 // Rule 43fc: a print the phone never finishes is given up on after a minute (the report screen says "Couldn't make the
 // report", with Try again), and a PDF that turns up after that is deleted, never shared.
 const PRINT_MS = 60_000;
@@ -69,42 +101,48 @@ async function printWithin(o: Parameters<typeof Print.printToFileAsync>[0]) {
   const late = new Promise<null>(ok => { t = setTimeout(() => ok(null), PRINT_MS); });
   const r = await Promise.race([job, late]).finally(() => clearTimeout(t));
   if (r) return r;
-  job.then(x => { remove(new File(x.uri)); noteOwed(); }, () => {});
+  job.then(x => discard(new File(x.uri)), () => {});
   throw new Error('The report took too long to make.');
 }
 
 /** allowed is asked again once the PDF is made, just before the share sheet (QA H9): a report that needs Plus is not
  *  shared, and not kept, if Plus ended while it was printing. */
 export async function sharePdf(html: string, name: string, allowed: () => boolean) {
-  retry();
   const mine = wipes;
+  const cleaning = retry();
+  if (cleaning) await cleaning;
+  if (mine !== wipes) return;
+  if (running) throw new Error('Dimroom is still clearing old files. Try again.');
   const made = new File((await printWithin({ html, width: 595, height: 842 })).uri);
   // Checked before anything else is touched: a report from before a wipe must not delete or replace a newer one.
-  if (mine !== wipes) { remove(made); noteOwed(); return; }
+  if (mine !== wipes) { await discard(made); return; }
   // Re-read #5: Plus is asked first, so a report no longer allowed is deleted even if the person has left the app.
-  if (!allowed()) { remove(made); noteOwed(); return; }
+  if (!allowed()) { await discard(made); return; }
   const dest = new File(Paths.cache, name);
   try {
     replace(dest);
     await made.move(dest);
   } catch (e) {
-    remove(made); // a move that failed leaves the printed file where it was: it is deleted, not left behind
-    noteOwed();
+    await discard(made); // a move that failed leaves the printed file where it was
     throw e;
   }
-  if (!stillWanted(mine, dest)) return;
-  if (!allowed()) { remove(dest); noteOwed(); return; }
+  if (mine !== wipes || !allowed()) { await discard(dest); return; }
+  if (AppState.currentState !== 'active') return;
   await Sharing.shareAsync(dest.uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: 'Share report' });
 }
 
 export async function shareText(text: string, name: string, mimeType: string) {
-  retry();
   const mine = wipes;
+  const cleaning = retry();
+  if (cleaning) await cleaning;
+  if (mine !== wipes) return;
+  if (running) throw new Error('Dimroom is still clearing old files. Try again.');
   const f = new File(Paths.cache, name);
   replace(f);
   f.create();
   await f.write(text); // a promise from Expo 58 on (rule 43d): share only once written
-  if (!stillWanted(mine, f)) return;
+  if (mine !== wipes) { await discard(f); return; }
+  if (AppState.currentState !== 'active') return;
   await Sharing.shareAsync(f.uri, { mimeType, dialogTitle: 'Save or send' });
 }
 
@@ -117,18 +155,15 @@ export function oweCleanup(): boolean {
 /** The diary was not deleted after all: the note goes back to what is really owed. */
 export function settleCleanup() {
   noteOwed();
+  if (hasWork() && !running) setCleanupStatus('failed');
 }
 
 /** Removes the copies of reports, exports, backups and picked files left in the app's cache, so Delete everything leaves nothing. */
-export function clearFiles(wipe = true) {
-  if (wipe) wipes++;
-  // Noted before anything is deleted, so an app closed halfway through still finishes at the next launch.
-  try { if (!owed().exists) owed().create(); } catch {}
-  let files: Removable[] = [];
-  try { files = Paths.cache.list(); clearPending = false; } catch { clearPending = true; }
-  for (const f of files) remove(f);
-  for (const f of [...stuck.values()]) remove(f);
+export function clearFiles() {
+  wipes++;
+  clearPending = true;
   noteOwed();
+  return finishCleanup();
 }
 
 /** Lets the user pick a backup file; returns its text, or null if they cancelled. */

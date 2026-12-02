@@ -6,6 +6,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Button, Muted, SaveWarning } from '@/components/ui';
 import { startPlus } from '@/lib/plus';
 import { finishCleanup } from '@/lib/share';
+import { readyToReplace } from '@/lib/store';
 import { C, F } from '@/theme';
 
 /** Rule 43dc: a screen that crashed shows this instead of a blank app. It says only what it knows. */
@@ -25,7 +26,7 @@ const pushed = { headerShown: true, headerStyle: { backgroundColor: C.bg }, head
   headerTitleStyle: { fontFamily: F.serif, fontWeight: '600' as const }, headerBackButtonDisplayMode: 'minimal' as const };
 
 export default function RootLayout() {
-  useEffect(() => { void startPlus(); finishCleanup(); }, []);
+  useEffect(() => { void startPlus(); if (readyToReplace()) void finishCleanup(); }, []);
   return (
     <ThemeProvider value={theme}>
       <StatusBar style="light" />

@@ -6,6 +6,8 @@ import { AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, Switch,
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { notify } from '@/components/confirm';
+import { useCleanupStatus } from '@/lib/cleanup-status';
+import { finishCleanup } from '@/lib/share';
 import { getData, retryPending, retryRead, useSavingIsOff, useUnsaved } from '@/lib/store';
 import { C, F, S } from '@/theme';
 
@@ -37,20 +39,25 @@ export function Screen({ children, edges = ['top', 'left', 'right'] }: { childre
 export function SaveWarning() {
   const count = useUnsaved().size;
   const off = useSavingIsOff();
+  const cleanup = useCleanupStatus();
   const failed = count > 0;
   useEffect(() => {
     if (failed && Platform.OS !== 'android') AccessibilityInfo.announceForAccessibility("A change is not saved yet: this phone's storage refused it. Dimroom keeps trying.");
   }, [failed]);
-  if (!failed && !off) return null;
+  if (!failed && !off && cleanup === 'idle') return null;
   const again = () => {
     if (!retryRead()) notify("Still couldn't open your diary", "Dimroom still can't read it from this phone's storage. Nothing has been written over it. Close Dimroom and open it again, or restart the phone.");
-    else if (!off) retryPending();
+    else if (retryPending() && cleanup !== 'idle') void finishCleanup();
   };
   return (
     <Card>
       {failed ? (
         <Muted style={{ color: C.text }} accessibilityRole="alert" accessibilityLiveRegion="polite">
           {count === 1 ? '1 change is' : `${count} changes are`} not saved yet: this phone's storage refused it. Dimroom keeps trying. Freeing some space on the phone helps.
+        </Muted>
+      ) : cleanup === 'failed' || (!off && cleanup === 'waiting') ? (
+        <Muted accessibilityRole="alert" accessibilityLiveRegion="polite">
+          {cleanup === 'waiting' ? 'Dimroom is still clearing old copies on this phone.' : "Dimroom couldn't clear all of its old copies on this phone."}
         </Muted>
       ) : (
         <>

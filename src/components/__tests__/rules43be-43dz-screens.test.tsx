@@ -1,5 +1,6 @@
 import { act, fireEvent, render } from '@testing-library/react-native';
 import type { ComponentType } from 'react';
+import { Pressable } from 'react-native';
 
 import Today from '@/app/(tabs)/index';
 import Calendar from '@/app/(tabs)/calendar';
@@ -40,6 +41,7 @@ jest.mock('@/lib/share', () => ({
 }));
 jest.mock('@/components/confirm', () => ({ confirm: (title: string) => mockConfirmFn(title), notify: (...args: unknown[]) => mockNotify(...args) }));
 jest.mock('expo-router', () => ({ Redirect: () => null, router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() },
+  Stack: { Screen: () => null },
   useFocusEffect: () => {}, useLocalSearchParams: () => ({ id: mockId, type: 'symptom' }) }));
 jest.mock('expo-symbols', () => ({ SymbolView: () => null }));
 jest.mock('expo-haptics', () => ({ impactAsync: async () => {}, ImpactFeedbackStyle: {} }));
@@ -88,11 +90,12 @@ test('43dm: Delete everything does not delete entries added during the confirmat
 test('43dm: the delete prompt count comes from the screen and a retained tap cannot delete changes since it rendered', async () => {
   startAttack(1);
   const r = await render(<Settings />);
-  const stale = r.getByLabelText('Delete everything').props.onPress;
+  const stale = r.UNSAFE_getAllByType(Pressable).find(node => node.props.accessibilityLabel === 'Delete everything')!.props.onPress;
   await act(async () => { startAttack(2); });
   await act(async () => { await stale(); });
   expect(getData().entries).toHaveLength(2);
   expect(mockClearFiles).not.toHaveBeenCalled();
+  expect(mockConfirmFn.mock.calls[0][0]).toBe('Delete everything?');
 });
 
 test('43bh: a stale settings control cannot enable daily mode after Plus turns off', async () => {

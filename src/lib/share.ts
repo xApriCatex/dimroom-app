@@ -17,10 +17,10 @@ export async function shareText(text: string, name: string, mimeType: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function clearFiles() { /* the browser keeps no copies */ }
+export async function clearFiles() { return true; /* the browser keeps no copies */ }
 export function oweCleanup(): boolean { return true; /* the browser keeps no copies */ }
 export function settleCleanup() { /* the browser keeps no copies */ }
-export function finishCleanup() {}
+export async function finishCleanup() { return true; }
 
 export async function pickText(): Promise<string | null> {
   return new Promise((resolve, reject) => {

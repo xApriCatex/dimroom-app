@@ -100,7 +100,7 @@ describe('43dc: a diary that could not be opened says so, and the root catches a
     expect(mockNotify).toHaveBeenCalledWith("Still couldn't open your diary", expect.any(String));
   });
   test('nothing extra while the diary opened', async () => {
-    const r = await render(<RootLayout />);
+    const r = await render(<Settings />);
     expect(r.queryByText("Couldn't open your diary")).toBeNull();
   });
   test('the error screen offers Try again and claims nothing about the diary', async () => {

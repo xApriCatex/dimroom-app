@@ -8,6 +8,8 @@ const mockLocked = new Set<string>(); // files the system still has open: deleti
 const mockDirs = new Set<string>(); // folders in the cache (iOS: a File made from a folder's address says it does not exist)
 const mockPrints: (() => void)[] = [];
 let mockListFails = false;
+let mockListWait: Promise<void> | undefined;
+let mockNoteRefused = false;
 let mockWrite: () => unknown = () => undefined;
 const mockNoteAtDelete: boolean[] = []; // for each cache file deleted: was the clean-up already noted on disk?
 const mockShareAsync = jest.fn(async (_uri: string) => {});
@@ -32,7 +34,10 @@ jest.mock('expo-file-system', () => {
       mockDisk.delete(this.uri);
     }
     move(to: File) { mockDisk.delete(this.uri); mockDisk.add(to.uri); this.uri = to.uri; }
-    create() { mockDisk.add(this.uri); }
+    create() {
+      if (mockNoteRefused && this.uri === 'document/cleanup-owed') throw new Error('full');
+      mockDisk.add(this.uri);
+    }
     write() { return mockWrite(); }
   }
   class Directory {
@@ -46,8 +51,21 @@ jest.mock('expo-file-system', () => {
     if (mockListFails) throw new Error('busy');
     return [...[...mockDisk].filter(inCache).map(u => new File(u)), ...[...mockDirs].map(u => new Directory(u))];
   } };
-  return { File, Paths: { cache, document: { uri: 'document' } } };
+  return { File, Directory, Paths: { cache, document: { uri: 'document' } } };
 });
+jest.mock('expo-file-system/legacy', () => ({
+  readDirectoryAsync: async () => {
+    if (mockListWait) await mockListWait;
+    const { Paths } = jest.requireMock('expo-file-system');
+    return Paths.cache.list().map((f: { uri: string }) => f.uri.slice('cache/'.length));
+  },
+  deleteAsync: async (uri: string) => {
+    uri = decodeURI(uri);
+    const { File, Directory } = jest.requireMock('expo-file-system');
+    if (mockDirs.has(uri)) new Directory(uri).delete();
+    else new File(uri).delete();
+  },
+}));
 
 let share!: Share;
 let mockRn!: typeof import('react-native');
@@ -58,6 +76,8 @@ beforeEach(() => {
   mockNoteAtDelete.length = 0;
   mockPrints.length = 0;
   mockListFails = false;
+  mockListWait = undefined;
+  mockNoteRefused = false;
   mockWrite = () => undefined;
   mockShareAsync.mockClear();
   jest.isolateModules(() => {
@@ -69,7 +89,7 @@ beforeEach(() => {
 
 test('a report finished after Delete everything is deleted and never shared', async () => {
   const making = share.sharePdf('<p>diary</p>', 'Dimroom report.pdf', yes);
-  share.clearFiles(); // Delete everything, while the PDF is still being made
+  await share.clearFiles(); // Delete everything, while the PDF is still being made
   mockPrints[0]();
   await making;
   expect(mockShareAsync).not.toHaveBeenCalled();
@@ -86,7 +106,7 @@ test('a report with no wipe in between is shared as usual', async () => {
 
 test('an old report finishing after the wipe does not delete the new report made since', async () => {
   const old = share.sharePdf('<p>old diary</p>', 'Dimroom report.pdf', yes);
-  share.clearFiles();
+  await share.clearFiles();
   const fresh = share.sharePdf('<p>new diary</p>', 'Dimroom report.pdf', yes);
   mockPrints[1]();
   await fresh;
@@ -102,7 +122,7 @@ test('a report the system still had open when Delete everything ran is deleted o
   mockPrints[0]();
   await making;
   mockLocked.add('cache/Dimroom report.pdf');
-  share.clearFiles();
+  await share.clearFiles();
   expect([...mockDisk]).toEqual(['cache/Dimroom report.pdf', 'document/cleanup-owed']); // could not go yet; noted on disk
   mockLocked.clear();
   await share.shareText('a,b', 'export.csv', 'text/csv'); // the next share tries again
@@ -114,7 +134,7 @@ test('a cache that could not be listed during Delete everything is cleared on th
   mockPrints[0]();
   await making;
   mockListFails = true;
-  share.clearFiles();
+  await share.clearFiles();
   mockListFails = false;
   await share.shareText('a,b', 'export.csv', 'text/csv');
   expect([...mockDisk]).toEqual(['cache/export.csv']);
@@ -123,7 +143,7 @@ test('a cache that could not be listed during Delete everything is cleared on th
 test('a folder the system still had open during Delete everything is deleted on the next try', async () => {
   mockDirs.add('cache/Print');
   mockLocked.add('cache/Print');
-  share.clearFiles();
+  await share.clearFiles();
   expect([...mockDirs]).toEqual(['cache/Print']);
   mockLocked.clear();
   await share.shareText('a,b', 'export.csv', 'text/csv');
@@ -135,52 +155,81 @@ test('a report owed a deletion, then replaced by a new report at the same name, 
   mockPrints[0]();
   await first;
   mockLocked.add('cache/Dimroom report.pdf');
-  share.clearFiles(); // could not go: still open
+  await share.clearFiles(); // could not go: still open
   const fresh = share.sharePdf('<p>new diary</p>', 'Dimroom report.pdf', yes); // still open as this one starts
   mockLocked.clear();
+  await new Promise(r => setImmediate(r)); // the failed removal retried before the next print starts
   mockPrints[1]();
   await fresh;
   await share.shareText('a,b', 'export.csv', 'text/csv'); // the next share retries what was owed
   expect([...mockDisk].sort()).toEqual(['cache/Dimroom report.pdf', 'cache/export.csv']);
 });
 
-test('a clean-up Delete everything could not finish is finished at the next launch', () => {
+test('a clean-up Delete everything could not finish is finished at the next launch', async () => {
   mockDisk.add('cache/Dimroom report.pdf');
   mockLocked.add('cache/Dimroom report.pdf');
-  share.clearFiles();
+  await share.clearFiles();
   mockLocked.clear();
   jest.isolateModules(() => { share = require('../share.native'); }); // the app is closed and opened again
-  share.finishCleanup();
+  await share.finishCleanup();
   expect([...mockDisk]).toEqual([]);
 });
 
-test('Codex read of 1.0.1, finding 3: an app closed after the diary was deleted but before its files were still finishes', () => {
+test('Codex read of 1.0.1, finding 3: an app closed after the diary was deleted but before its files were still finishes', async () => {
   mockDisk.add('cache/Dimroom report.pdf');
   share.oweCleanup(); // noted, then the diary is deleted, then the app is closed before clearFiles runs
   jest.isolateModules(() => { share = require('../share.native'); });
-  share.finishCleanup();
+  await share.finishCleanup();
   expect([...mockDisk]).toEqual([]);
 });
 
-test('a Delete everything that could not delete the diary leaves no clean-up owed', () => {
+test('a Delete everything that could not delete the diary leaves no clean-up owed', async () => {
   mockDisk.add('cache/Dimroom report.pdf');
   share.oweCleanup();
   share.settleCleanup();
   jest.isolateModules(() => { share = require('../share.native'); });
-  share.finishCleanup();
+  await share.finishCleanup();
   expect([...mockDisk]).toEqual(['cache/Dimroom report.pdf']);
 });
 
-test('an ordinary launch deletes nothing', () => {
+test('an ordinary launch deletes nothing', async () => {
   mockDisk.add('cache/Dimroom report.pdf');
-  share.finishCleanup();
+  await share.finishCleanup();
   expect([...mockDisk]).toEqual(['cache/Dimroom report.pdf']);
 });
 
-test('Delete everything notes the clean-up on disk before deleting anything, so an app closed halfway still finishes', () => {
+test('43dy: a hung startup sweep stops being awaited and its late finish still removes the old copy', async () => {
+  jest.useFakeTimers();
+  try {
+    let release!: () => void;
+    mockListWait = new Promise<void>(yes => { release = yes; });
+    mockDisk.add('cache/a.csv');
+    mockDisk.add('document/cleanup-owed');
+    const starting = share.finishCleanup();
+    await jest.advanceTimersByTimeAsync(6100);
+    await expect(starting).resolves.toBe(false);
+    expect(mockDisk.has('cache/a.csv')).toBe(true);
+    release();
+    await jest.advanceTimersByTimeAsync(0);
+    expect([...mockDisk]).toEqual([]);
+  } finally { jest.useRealTimers(); }
+});
+
+test('43dz: a failed delete stays owed and Try again works even if the cleanup note could not be saved', async () => {
+  mockNoteRefused = true;
+  mockDisk.add('cache/a.csv');
+  mockLocked.add('cache/a.csv');
+  expect(await share.clearFiles()).toBe(false);
+  expect(mockDisk.has('document/cleanup-owed')).toBe(false);
+  mockLocked.clear();
+  expect(await share.finishCleanup()).toBe(true);
+  expect([...mockDisk]).toEqual([]);
+});
+
+test('Delete everything notes the clean-up on disk before deleting anything, so an app closed halfway still finishes', async () => {
   mockDisk.add('cache/a.csv');
   mockDisk.add('cache/b.json');
-  share.clearFiles();
+  await share.clearFiles();
   expect(mockNoteAtDelete).toEqual([true, true]);
   expect([...mockDisk]).toEqual([]); // and the note goes once all is done
 });
@@ -188,7 +237,7 @@ test('Delete everything notes the clean-up on disk before deleting anything, so 
 test('an old report still stuck does not make every later share wipe the exports made since (Codex read 3)', async () => {
   mockDisk.add('cache/old report.pdf');
   mockLocked.add('cache/old report.pdf');
-  share.clearFiles();
+  await share.clearFiles();
   await share.shareText('a,b', 'fresh.csv', 'text/csv');
   await share.shareText('c,d', 'other.csv', 'text/csv');
   expect([...mockDisk].filter(u => u.startsWith('cache/')).sort()).toEqual(['cache/fresh.csv', 'cache/old report.pdf', 'cache/other.csv']);
@@ -211,7 +260,7 @@ test('an export finished writing after Delete everything is deleted and never sh
   let wrote!: () => void;
   mockWrite = () => new Promise<void>(r => { wrote = r; });
   const exporting = share.shareText('a,b', 'diary.csv', 'text/csv');
-  share.clearFiles();
+  await share.clearFiles();
   mockDisk.add('cache/diary.csv'); // the write lands after the wipe
   wrote();
   await exporting;
