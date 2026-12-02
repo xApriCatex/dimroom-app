@@ -9,9 +9,9 @@ import { readBackup, toBackup } from '@/lib/backup';
 import { toCsv } from '@/lib/csv';
 import { dateKey } from '@/lib/model';
 import { clearFiles, oweCleanup, pickText, settleCleanup, shareText } from '@/lib/share';
-import { usePlus } from '@/lib/plus';
+import { plusNow, usePlus } from '@/lib/plus';
 import { SITE } from '@/lib/plus-common';
-import { deleteEverything, getData, readyToExport, replaceAllData, setSetting, useData } from '@/lib/store';
+import { deleteEverything, getData, readyToExport, readyToReplace, replaceAllData, setSetting, useData } from '@/lib/store';
 
 // One restore at a time (rule 40a): a second tap while the picker or the question is open does nothing. The entry
 // count in the question is read when it is asked (rule 41e), and filled-in details are counted (rule 41g).
@@ -24,8 +24,10 @@ export async function restoreBackup() {
     if (text === null) return; // only no file is a cancel; an empty file is explained like any unreadable one (QA L1)
     const { data: next, filled } = readBackup(text);
     const fills = filled ? ` ${filled} missing ${filled === 1 ? 'detail is' : 'details are'} filled in with Dimroom's usual value.` : '';
-    if (await confirm('Restore this backup?', `It has ${next.entries.length} entries. It replaces everything in Dimroom now (${getData().entries.length} entries).${fills}`, 'Restore')) {
-      if (replaceAllData(next)) notify('Restored', `${next.entries.length} entries are back.${fills}`);
+    const shown = getData();
+    if (await confirm('Restore this backup?', `It has ${next.entries.length} entries. It replaces everything in Dimroom now (${shown.entries.length} entries).${fills}`, 'Restore')) {
+      if (shown !== getData()) { notify("Couldn't restore", 'Your diary changed while the confirmation was open. Try again.'); return; }
+      if (replaceAllData(next, shown)) notify('Restored', `${next.entries.length} entries are back.${fills}`);
       else notify("Couldn't restore", "Dimroom couldn't write to this phone's storage (it may be full), so nothing was changed. Your diary is as it was.");
     }
   } catch (err) {
@@ -62,10 +64,12 @@ export default function Settings() {
   const wipe = async () => {
     if (!(await confirm('Delete everything?', `This removes all ${n} entries, your medicines and notes from this phone. Save a backup first if you might want them.`, 'Continue'))) return;
     if (!(await confirm('Are you sure?', 'This cannot be undone.', 'Delete everything'))) return;
+    if (d !== getData()) { notify("Couldn't delete", 'Your diary changed since the delete button was shown. Try again.'); return; }
+    if (!readyToReplace()) return;
     // Before the diary goes, so a clean-up cut short is finished at the next launch (finding 3). If the note can't be
     // written, the files are cleared first instead, so no closing of the app can leave them behind (re-read).
     if (!oweCleanup()) clearFiles();
-    if (!deleteEverything()) {
+    if (!deleteEverything(d)) {
       settleCleanup();
       notify("Couldn't delete", "Dimroom couldn't write to this phone's storage, so nothing was deleted. Your diary is as it was.");
     } else clearFiles();
@@ -82,7 +86,7 @@ export default function Settings() {
       <Group>
         {/* QA M1: the switch shows what is saved, so a daily mode left on without Plus can always be switched off. */}
         <SwitchRow label="Daily mode" hint={`Rate each day in one tap, for headaches that don't start and stop.${plus.has ? '' : d.settings.dailyMode ? ' Part of Plus, so it is paused now. Switch it off to stop seeing it on Today.' : ' Part of Plus.'}`}
-          value={d.settings.dailyMode} onChange={v => (v && !plus.has ? router.push('/plus') : setSetting('dailyMode', v))} />
+          value={d.settings.dailyMode} onChange={v => (v && !plusNow() ? router.push('/plus') : setSetting('dailyMode', v))} />
         <SwitchRow label="Vibration on tap" value={d.settings.haptics} onChange={v => setSetting('haptics', v)} />
       </Group>
 

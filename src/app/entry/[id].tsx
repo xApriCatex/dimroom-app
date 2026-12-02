@@ -3,7 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { confirm } from '@/components/confirm';
+import { confirm, notify } from '@/components/confirm';
 import { fmtDay } from '@/components/entry-row';
 import { TimeField } from '@/components/time-field';
 import { Body, Button, Card, Chip, Chips, Field, H2, HEADING_MAX, Muted, NotFound, Screen } from '@/components/ui';
@@ -43,8 +43,8 @@ export default function EntryScreen() {
 
   const del = async () => {
     if (await confirm('Delete this entry?', 'You can undo this for a few seconds on the Today screen.', 'Delete')) {
-      removeEntry(e.id);
-      router.back();
+      if (removeEntry(e.id, e, doses)) router.back();
+      else notify("Couldn't delete this entry", 'The entry changed or a save is still pending. Try again.');
     }
   };
 
@@ -103,7 +103,7 @@ export default function EntryScreen() {
           <Card key={x.id}>
             <View style={st.doseHead}>
               <Body style={{ fontWeight: '600', flexShrink: 1 }}>{med ? medName(med) : 'Medicine'}</Body>
-              <Pressable onPress={() => removeDose(x.id)} accessibilityRole="button" accessibilityLabel={`Remove ${med ? medName(med) : 'medicine'}`} hitSlop={8}>
+              <Pressable onPress={() => removeDose(x.id, x)} accessibilityRole="button" accessibilityLabel={`Remove ${med ? medName(med) : 'medicine'}`} hitSlop={8}>
                 <Text style={st.link}>Remove</Text>
               </Pressable>
             </View>

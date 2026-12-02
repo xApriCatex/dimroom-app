@@ -9,7 +9,7 @@ import { Body, Button, Card, Chip, Chips, H2, HEADING_MAX, Muted, Screen, Stats 
 import { dailyRating, dateKey, duration, medicineDays, monthSummary, ongoing } from '@/lib/model';
 import { plusNow, usePlus } from '@/lib/plus';
 import { askIfCalm, rateDue } from '@/lib/rate';
-import { endAttack, getData, isSaved, rateToday, retryPending, setSetting, undoDelete, updateEntry, useData, useNow, useRecentlyDeleted, useSavingIsOff, useUnsaved } from '@/lib/store';
+import { endAttack, getData, isSaved, rateToday, setSetting, undoDelete, updateEntry, useData, useNow, useRecentlyDeleted, useSavingIsOff, useUnsaved } from '@/lib/store';
 import { C, F, SEV, SEV_NAME, SEV_TEXT } from '@/theme';
 
 const headFmt = new Intl.DateTimeFormat(undefined, { calendar: 'gregory', weekday: 'long', day: 'numeric', month: 'long' });
@@ -21,14 +21,10 @@ export default function Today() {
   const deleted = useRecentlyDeleted(now);
   const off = useSavingIsOff();
   const unsaved = useUnsaved();
-  // Rule 41l: VoiceOver ignores live regions and role="alert", so the Undo card and the not-saved warning are spoken when
-  // they appear (once per delete, and once each time saving starts failing).
-  const deletedAt = deleted?.at;
+  // Rule 41l: VoiceOver ignores live regions and role="alert", so each new Undo is spoken once.
+  const deletedVersion = deleted?.version;
   const failing = unsaved.size > 0;
-  useEffect(() => { if (deletedAt && Platform.OS !== 'android') AccessibilityInfo.announceForAccessibility('Entry deleted. Undo is available.'); }, [deletedAt]);
-  useEffect(() => {
-    if (failing && Platform.OS !== 'android') AccessibilityInfo.announceForAccessibility("A change is not saved yet: this phone's storage refused it. Dimroom keeps trying.");
-  }, [failing]);
+  useEffect(() => { if (deletedVersion && Platform.OS !== 'android') AccessibilityInfo.announceForAccessibility('Entry deleted. Undo is available.'); }, [deletedVersion]);
   // Apple's rating prompt, only at a calm moment (src/lib/rate.ts); `due` changes only when a new count is reached.
   const due = d.settings.onboarded && !off && !failing ? rateDue(d, now).join() : '';
   const focused = useRef(false);
@@ -69,7 +65,7 @@ export default function Today() {
       {deleted && (
         <Card style={st.undo}>
           <Body style={{ flexShrink: 1 }}>Entry deleted.</Body>
-          <Pressable onPress={undoDelete} accessibilityRole="button" hitSlop={10}><Text style={st.undoText}>Undo</Text></Pressable>
+          <Pressable onPress={() => undoDelete(deleted.version)} accessibilityRole="button" hitSlop={10}><Text style={st.undoText}>Undo</Text></Pressable>
         </Card>
       )}
 
@@ -92,17 +88,6 @@ export default function Today() {
           <Button label="See Dimroom Plus" kind="quiet" onPress={() => router.push('/plus')} />
           {/* QA M1: without Plus the daily question can still be switched off, here and in Settings. */}
           <Button label="Turn off daily mode" kind="quiet" onPress={() => setSetting('dailyMode', false)} />
-        </Card>
-      )}
-
-      {unsaved.size > 0 && (
-        <Card>
-          {/* no-announce: spoken by the effect above in its own words, once when saving starts failing; a count read aloud would go stale */}
-          <Muted style={{ color: C.text }} accessibilityRole="alert" accessibilityLiveRegion="polite">
-            {unsaved.size === 1 ? '1 change is' : `${unsaved.size} changes are`} not saved yet: this phone's storage refused it. Dimroom keeps trying. Freeing some space on the phone helps.
-          </Muted>
-          {/* Re-read #1: a way to try now, after freeing space, instead of waiting for the next half-minute try. */}
-          <Button label="Try saving again" kind="quiet" onPress={() => { retryPending(); }} />
         </Card>
       )}
 
