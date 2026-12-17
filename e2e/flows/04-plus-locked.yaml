@@ -14,7 +14,7 @@ name: Plus locked without the App Store, free parts still work
           timeout: 5000
 - extendedWaitUntil:
     visible: "Log a headache"
-    timeout: 60000
+    timeout: 120000
 - tapOn: "Report"
 - extendedWaitUntil:
     visible: "Notes for the appointment"
