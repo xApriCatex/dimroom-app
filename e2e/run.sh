@@ -193,8 +193,8 @@ for F in $FLOWS; do
   if [ ! -f "$FLOW" ]; then echo "FAILED: flow $F.yaml is missing"; FAILED=1; continue; fi
   robot 1200 --device "$UDID" test "$FLOW" \
     --test-output-dir="$OUT/$F" --debug-output="$OUT/$F/debug" --flatten-debug-output \
-    --format=JUNIT --output="$OUT/$F.xml"
-  CODE=$?
+    --format=JUNIT --output="$OUT/$F.xml" 2>&1 | tee "$OUT/$F.console"
+  CODE=${PIPESTATUS[0]}  # the console is kept: a driver that never starts leaves its words only there
   if [ $CODE -ne 0 ]; then
     FAILED=1
     echo "FAILED: $F (exit $CODE)."
@@ -202,7 +202,7 @@ for F in $FLOWS; do
     # exit 75 so the workflow may start once more from a wiped phone. Every other failure stays a failure.
     # The robot's driver dying counts too: unreachable, a device question unanswered (run 46106855479), or hung.
     if ! xcrun simctl list devices | grep "$UDID" | grep -q "(Booted)" || [ -f "$OUT/.hung" ] ||
-       { grep -rqs -e "DeviceUnreachableException" -e "Device became unreachable" -e "IOSDriverTimeoutException" -e "/deviceInfo failed" "$OUT/$F" || python3 "$HERE/blank_view.py" "$OUT/$F"; }; then
+       { grep -rqs -e "DeviceUnreachableException" -e "Device became unreachable" -e "IOSDriverTimeoutException" -e "iOS driver not ready in time" -e "/deviceInfo failed" "$OUT/$F" "$OUT/$F.console" || python3 "$HERE/blank_view.py" "$OUT/$F"; }; then
       # ...unless the app itself left a crash report or said it crashed: that is the app's fault, never retried (43gd).
       sleep 5
       if find "$HOME/Library/Logs/DiagnosticReports" -type f -newer "$OUT/.started" -iname "*$NAME*" 2>/dev/null | grep -q . ||
