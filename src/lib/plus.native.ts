@@ -154,9 +154,20 @@ async function check(): Promise<Answer> {
   try {
     const subs = (await within(iap.getActiveSubscriptions(SKUS), ASK_MS)).filter(s => s.isActive && SKUS.includes(s.productId));
     const answer = subs.length ? 'plus' : 'free';
-    if (mine < answered) return answer;
+    // Codex 1.0.2 read, finding 1: an older "not subscribed" never counts once a newer check has started (as in 1.0.1),
+    // so a newer check that fails offline falls back to the kept paid period instead of a "not subscribed" just written.
+    if (mine < answered || (!subs.length && mine !== asked)) return answer;
     readKept();
     answered = mine;
+    // Finding 2 (APP-CHECKLIST 43gm): a kept copy that could not be read may hold the paid period. "Not subscribed" is
+    // shown, but not written while one is unread: it would outrank that copy at the next offline launch. A paid period
+    // kept that way lasts no longer than its own end date.
+    if (!subs.length && copies.some(c => c.unreadable)) {
+      until = null;
+      watchEnd();
+      set({ status: answer, checkError: null });
+      return answer;
+    }
     keep(subs.length ? subs : null);
     set({ status: answer, checkError: null });
     return answer;

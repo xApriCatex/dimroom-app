@@ -7,12 +7,13 @@ import { Button, Chip, Chips, Field, H2, Muted, Screen, Stats, Title } from '@/c
 import { plusNow, usePlus } from '@/lib/plus';
 import { dateFmt, reportData, reportHtml } from '@/lib/report';
 import { sharePdf } from '@/lib/share';
-import { getData, readyToExport, setSetting, useData, useNow } from '@/lib/store';
+import { getData, readyToExport, setSetting, useData, useNow, useSavingIsOff } from '@/lib/store';
 
 const fileDate = new Intl.DateTimeFormat(undefined, { calendar: 'gregory', day: 'numeric', month: 'short', year: 'numeric' });
 
 export default function Report() {
   const d = useData();
+  const readOff = useSavingIsOff();
   const now = useNow(60_000);
   const [busy, setBusy] = useState(false);
   const plus = usePlus().has;
@@ -59,8 +60,10 @@ export default function Report() {
       )}
 
       <H2>Notes for the appointment</H2>
-      <Field multiline placeholder="Questions for your doctor, what you've noticed, what you'd like to try" value={d.settings.reportNotes}
-        onChangeText={t => setSetting('reportNotes', t)} />
+      {/* Codex 1.0.2 read: while the diary can't be read the box would show blank, and what was typed would later replace
+          the saved notes whole, so it is read-only until the diary is back. */}
+      <Field multiline placeholder={readOff ? "Your notes show here once your diary can be read again" : "Questions for your doctor, what you've noticed, what you'd like to try"}
+        value={d.settings.reportNotes} editable={!readOff} onChangeText={t => setSetting('reportNotes', t)} />
 
       {plus ? (
         <Button label={busy ? 'Making the report…' : 'Create and share PDF'} big busy={busy} onPress={() => { if (!busy) void make(); }} />

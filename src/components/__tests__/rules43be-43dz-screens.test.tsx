@@ -204,6 +204,13 @@ test('43do: the Undo button carries the deletion that Today actually showed', as
   await hook.unmount();
 });
 
+test('Codex 1.0.2: the appointment notes box is read-only while the diary cannot be read, so it never replaces saved notes', async () => {
+  mockReadOff = true;
+  const r = await render(<Report />);
+  const box = r.getByPlaceholderText('Your notes show here once your diary can be read again');
+  expect(box.props.editable).toBe(false);
+});
+
 test('43dk: the reset confirmation while unreadable explains the preserved recovery copy', async () => {
   mockReadOff = true;
   mockConfirm = async () => false;

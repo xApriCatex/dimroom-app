@@ -113,7 +113,10 @@ test.each(['primary', 'backup'] as const)('43bq: a refund wins after a failed %s
   expect(reopened.plus.plusNow()).toBe(false);
 });
 
-test('43bu: refund is written to an unreadable primary copy and retried after a refusal', async () => {
+// 43bu as amended by 43gm (Codex 1.0.2 read): "not subscribed" is never written while a copy that may hold the paid
+// period is unread, since it would outrank that copy at the next offline launch. It is shown at once, and written to
+// every copy at the first check after the copies read again (the next launch).
+test('43bu/43gm: a refund is not written over an unreadable copy, and is written to every copy once they read', async () => {
   const storage = disk();
   const at = Date.now() - 1000;
   storage.primary.set(KEY, JSON.stringify({ at, until: at + DAY }));
@@ -121,8 +124,14 @@ test('43bu: refund is written to an unreadable primary copy and retried after a 
   storage.db.writeMeta.mockImplementationOnce(() => { throw new Error('locked'); });
   const first = run(storage);
   await first.plus.startPlus();
-  first.getActiveSubscriptions.mockImplementation(offline);
-  first.foreground();
+  expect(first.plus.plusNow()).toBe(false);
+  expect(JSON.parse(storage.primary.get(KEY)!).until).toBe(at + DAY);
+  expect(storage.backup.get(KEY)).toBeUndefined();
+  const next = run(storage);
+  await next.plus.startPlus();
+  expect(next.plus.plusNow()).toBe(false);
+  // The refused write set up above lands on this launch's first write; it is retried on return to the app.
+  next.foreground();
   await jest.advanceTimersByTimeAsync(0);
   expect(JSON.parse(storage.primary.get(KEY)!).until).toBeNull();
   expect(JSON.parse(storage.backup.get(KEY)!).until).toBeNull();
