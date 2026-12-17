@@ -202,7 +202,7 @@ for F in $FLOWS; do
     # exit 75 so the workflow may start once more from a wiped phone. Every other failure stays a failure.
     # The robot's driver dying counts too: unreachable, a device question unanswered (run 46106855479), or hung.
     if ! xcrun simctl list devices | grep "$UDID" | grep -q "(Booted)" || [ -f "$OUT/.hung" ] ||
-       grep -rqs -e "DeviceUnreachableException" -e "Device became unreachable" -e "IOSDriverTimeoutException" -e "/deviceInfo failed" "$OUT/$F"; then
+       { grep -rqs -e "DeviceUnreachableException" -e "Device became unreachable" -e "IOSDriverTimeoutException" -e "/deviceInfo failed" "$OUT/$F" || python3 "$HERE/blank_view.py" "$OUT/$F"; }; then
       # ...unless the app itself left a crash report or said it crashed: that is the app's fault, never retried (43gd).
       sleep 5
       if find "$HOME/Library/Logs/DiagnosticReports" -type f -newer "$OUT/.started" -iname "*$NAME*" 2>/dev/null | grep -q . ||
