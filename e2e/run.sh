@@ -63,8 +63,8 @@ xcrun simctl bootstatus "$UDID" -b | tail -2
 # its data kept, as an App Store update does; after the first flow on the new build every row the old version saved
 # must be unchanged (check_kept_rows.py), and the rest of the flows run on the carried-over data.
 OLD_APP="${E2E_OLD_APP:-}"
-SWITCH_BEFORE="${E2E_SWITCH_BEFORE:-04-plus-locked}"
-KEPT_IGNORE="${E2E_KEPT_IGNORE:-meta}"
+SWITCH_BEFORE="${E2E_SWITCH_BEFORE:-03-medicine-limit}"
+KEPT_IGNORE="${E2E_KEPT_IGNORE:-meta,medicine}"  # 03 sets the limit on the medicine (checked by its own row check)
 UPDATED=0; KEPT_CHECKED=0  # never taken from the caller's environment
 plistof() { /usr/libexec/PlistBuddy -c "Print :$2" "$1/Info.plist" 2>/dev/null; }
 # Copies every SQLite database of the app (with its journal, then folded in) into $1; fails when there is none.
