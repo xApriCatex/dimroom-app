@@ -1,5 +1,6 @@
 // The backup file: everything in the diary as one JSON file the user keeps (Files, email, wherever they like).
 import { type Data, DEFAULT_SETTINGS, dateKey, noonOf, startOfNextDay } from './model';
+import { AppError } from './error-words';
 
 const FORMAT = 'dimroom-backup';
 const OLDEST = Date.UTC(1000, 0); // the first year written with four digits, as every date in the diary is
@@ -18,8 +19,8 @@ export function fromBackup(text: string, now = Date.now()): Data {
  *  can say so before anything is replaced. */
 export function readBackup(text: string, now = Date.now()): { data: Data; filled: number } {
   let o: Record<string, unknown>;
-  try { o = JSON.parse(text); } catch { throw new Error("That file isn't a Dimroom backup."); }
-  if (!o || o.format !== FORMAT || !Array.isArray(o.entries)) throw new Error("That file isn't a Dimroom backup.");
+  try { o = JSON.parse(text); } catch { throw new AppError("That file isn't a Dimroom backup."); }
+  if (!o || o.format !== FORMAT || !Array.isArray(o.entries)) throw new AppError("That file isn't a Dimroom backup.");
   // Check every row before anything is replaced, so a damaged file is refused in plain words.
   // Every backup Dimroom writes has all four lists, so a missing one means the file was cut short or edited.
   // Rule 43n: every damaged part is counted (a row, a missing list, a setting of the wrong kind) and the refusal says how many.
@@ -64,7 +65,7 @@ export function readBackup(text: string, now = Date.now()): { data: Data; filled
   rows('doses', r => typeof r.medicineId === 'string' && medIds.has(r.medicineId) && time(r.takenAt)
     && (r.entryId === null || r.entryId === undefined || (typeof r.entryId === 'string' && entryIds.has(r.entryId)))
     && (r.relief === null || r.relief === undefined || ['good', 'partial', 'none'].includes(r.relief as string)));
-  if (bad) throw new Error(`That backup file is damaged: ${bad} ${bad === 1 ? 'part' : 'parts'} of it (entries, medicines, doses, symptoms, triggers or settings) can't be read, so nothing was changed.`);
+  if (bad) throw new AppError(`That backup file is damaged: ${bad} ${bad === 1 ? 'part' : 'parts'} of it (entries, medicines, doses, symptoms, triggers or settings) can't be read, so nothing was changed.`);
   // The same date rules as entering by hand (rule 41k): nothing in the future. Rule 43cn: a backup saved in a time zone
   // ahead of this phone can hold tomorrow's date, so the limit is the end of tomorrow; anything later is refused.
   const tomorrow = startOfNextDay(now);
@@ -75,7 +76,7 @@ export function readBackup(text: string, now = Date.now()): { data: Data; filled
   const late = (v: unknown) => typeof v === 'number' && v >= limit;
   const future = entries.filter(e => late(e.startAt) || late(e.endAt) || (e.kind === 'day' && (e.day as string) > lastDay)).length
     + (o.doses as Record<string, unknown>[]).filter(x => late(x.takenAt)).length;
-  if (future) throw new Error(`That backup has ${future} ${future === 1 ? 'entry' : 'entries'} dated after tomorrow (${dateKey(tomorrow)}; a daily rating may be dated up to ${lastDay}), which Dimroom doesn't allow, so it wasn't restored. Check the date on this phone. Nothing was changed.`);
+  if (future) throw new AppError(`That backup has ${future} ${future === 1 ? 'entry' : 'entries'} dated after tomorrow (${dateKey(tomorrow)}; a daily rating may be dated up to ${lastDay}), which Dimroom doesn't allow, so it wasn't restored. Check the date on this phone. Nothing was changed.`);
   // Optional fields an older or hand-edited file left out get the values the app itself would write, and each one is counted.
   let filled = 0;
   const missing = (r: Record<string, unknown>, keys: string[]) => { filled += keys.filter(k => r[k] === undefined).length; };

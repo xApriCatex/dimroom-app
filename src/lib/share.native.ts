@@ -7,6 +7,7 @@ import * as Sharing from 'expo-sharing';
 import { AppState } from 'react-native';
 
 import { setCleanupStatus } from './cleanup-status';
+import { AppError } from './error-words';
 
 // Delete everything can be tapped while a report is still being made (rule 42i). Each wipe bumps this count; a file
 // finished after a wipe is deleted, not shared, so a report of the deleted diary never opens or stays behind.
@@ -109,7 +110,7 @@ async function printWithin(o: Parameters<typeof Print.printToFileAsync>[0]) {
   const r = await Promise.race([job, late]).finally(() => clearTimeout(t));
   if (r) return r;
   job.then(x => discard(new File(x.uri)), () => {});
-  throw new Error('The report took too long to make.');
+  throw new AppError('The report took too long to make.');
 }
 
 /** allowed is asked again once the PDF is made, just before the share sheet (QA H9): a report that needs Plus is not
@@ -119,7 +120,7 @@ export async function sharePdf(html: string, name: string, allowed: () => boolea
   const cleaning = retry();
   if (cleaning) await cleaning;
   if (mine !== wipes) return;
-  if (running) throw new Error('Dimroom is still clearing old files. Try again.');
+  if (running) throw new AppError('Dimroom is still clearing old files. Try again.');
   const made = new File((await printWithin({ html, width: 595, height: 842 })).uri);
   // Checked before anything else is touched: a report from before a wipe must not delete or replace a newer one.
   if (mine !== wipes) { await discard(made); return; }
@@ -146,7 +147,7 @@ export async function shareText(text: string, name: string, mimeType: string) {
   const cleaning = retry();
   if (cleaning) await cleaning;
   if (mine !== wipes) return;
-  if (running) throw new Error('Dimroom is still clearing old files. Try again.');
+  if (running) throw new AppError('Dimroom is still clearing old files. Try again.');
   const f = new File(Paths.cache, name);
   await writeTo(f.uri, async () => {
     if (mine !== wipes) return;
