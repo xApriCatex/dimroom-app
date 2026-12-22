@@ -64,7 +64,8 @@ xcrun simctl bootstatus "$UDID" -b | tail -2
 # must be unchanged (check_kept_rows.py), and the rest of the flows run on the carried-over data.
 OLD_APP="${E2E_OLD_APP:-}"
 SWITCH_BEFORE="${E2E_SWITCH_BEFORE:-03-medicine-limit}"
-KEPT_IGNORE="${E2E_KEPT_IGNORE:-meta,medicine}"  # 03 sets the limit on the medicine (checked by its own row check)
+KEPT_IGNORE="${E2E_KEPT_IGNORE:-meta,medicine,entitlement}"  # 03 sets the limit on the medicine (checked by its own row check);
+# meta and entitlement hold the same note of Apple's last answer, stamped with the time of every check: same_plus judges it.
 UPDATED=0; KEPT_CHECKED=0  # never taken from the caller's environment
 plistof() { /usr/libexec/PlistBuddy -c "Print :$2" "$1/Info.plist" 2>/dev/null; }
 # Copies every SQLite database of the app (with its journal, then folded in) into $1; fails when there is none.
@@ -80,10 +81,21 @@ app_dbs() {
   for F in "$1"/*.db "$1"/*.sqlite; do [ -f "$F" ] && sqlite3 "$F" "pragma wal_checkpoint(TRUNCATE);" >/dev/null 2>&1; done
   find "$1" -maxdepth 1 -type f \( -name '*.db' -o -name '*.sqlite' \) | grep -q .
 }
+# The answer about Plus must survive the update; only the time it was asked may move (update test 2026-12-22, run 50995637007).
+plus_until() { sqlite3 "$1" "select case when json_valid(value) then ifnull(json_extract(value,'$.until'),'none') else 'damaged' end from entitlement where id=1;" 2>/dev/null; }
+same_plus() {
+  local A B
+  [ -f "$1/dimroom-plus.db" ] || { echo "Plus: the old version kept no copy of Apple's answer (ok)"; return 0; }
+  A="$(plus_until "$1/dimroom-plus.db")"; B="$(plus_until "$2/dimroom-plus.db")"
+  [ -n "$A" ] || { echo "Plus: the old version had written no answer yet (ok)"; return 0; }
+  [ "$A" = "$B" ] || { echo "FAILED: Apple's answer about Plus was '$A' before the update and is '${B:-gone}' after it"; return 1; }
+  echo "Plus: Apple's answer is the same after the update (paid until: $B) (ok)"
+}
 kept_rows() {
   xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
   sleep 2
   app_dbs "$OUT/db-after-update" || { echo "FAILED: the new build's database could not be copied"; return 1; }
+  same_plus "$OUT/db-before-update" "$OUT/db-after-update" || return 1
   python3 "$HERE/check_kept_rows.py" "$OUT/db-before-update" "$OUT/db-after-update" --ignore "$KEPT_IGNORE"
 }
 if [ -n "$OLD_APP" ]; then
