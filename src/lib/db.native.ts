@@ -97,8 +97,18 @@ function archive(db: SQLite.SQLiteDatabase, key: string) {
   const row = damaged.get(key);
   if (row) db.runSync('INSERT INTO meta (key, value) VALUES (?, ?)', `damaged:${newId()}`, JSON.stringify(row));
 }
-const all = <T>(t: TableName) => open().getAllSync<Record<string, unknown>>(`SELECT * FROM ${t}`).map(r =>
-  fromRow<T>(t, r, () => remember(`${t}:${r.id}`, r)));
+// A broken date cannot safely contribute to a calendar or a file of figures.
+const time = (v: unknown) => typeof v === 'number' && Number.isFinite(new Date(v).getTime());
+const all = <T>(t: TableName) => open().getAllSync<Record<string, unknown>>(`SELECT * FROM ${t}`).flatMap(r => {
+  const bad = () => remember(`${t}:${r.id}`, r);
+  if ((t === 'entry' && (!time(r.start_at) || (r.end_at !== null && !time(r.end_at)) ||
+      ![0, 1, 2, 3].includes(r.severity as number) || (r.kind !== 'attack' && r.kind !== 'day'))) ||
+      (t === 'dose' && !time(r.taken_at))) {
+    bad();
+    return [];
+  }
+  return [fromRow<T>(t, r, bad)];
+});
 
 export function loadAll(): Data {
   damaged.clear();

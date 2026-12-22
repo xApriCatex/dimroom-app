@@ -156,3 +156,15 @@ test('re-read #1: Today offers to try saving again when changes are waiting', as
   await fireEvent.press(r.getByText('Try saving again'));
   expect(mockRetry).toHaveBeenCalledTimes(1);
 });
+
+test('43hk: giving up on a PDF cancels its permission to share and frees the button', async () => {
+  mockPlus.has = mockPlus.now = true;
+  mockShare.mockImplementationOnce(() => new Promise(() => {}));
+  const r = await render(<Report />);
+  await fireEvent.press(r.getByText('Create and share PDF'));
+  await waitFor(() => expect(mockShare).toHaveBeenCalledTimes(1));
+  const allowed = mockShare.mock.calls[0][2] as () => boolean;
+  await fireEvent.press(r.getByText('Stop waiting for the PDF'));
+  expect(allowed()).toBe(false);
+  expect(r.getByText('Create and share PDF')).toBeTruthy();
+});

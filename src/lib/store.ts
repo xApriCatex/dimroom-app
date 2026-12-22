@@ -118,7 +118,7 @@ export function readyToExport(what: string): boolean | Promise<boolean> {
   const n = raw.repairs?.() ?? 0;
   if (n) {
     const reason = `Dimroom couldn't read ${n} saved ${n === 1 ? 'detail' : 'details'}.`;
-    if (!data.entries.length && !data.doses.length && !data.medicines.length) {
+    if (!data.entries.length && !data.doses.length) {
       notify(`Couldn't ${what}`, reason);
       return false;
     }

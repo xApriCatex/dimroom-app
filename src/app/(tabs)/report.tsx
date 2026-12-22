@@ -1,6 +1,6 @@
 // Doctor report: pick a period, add notes for the appointment, share a PDF summary.
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { notify } from '@/components/confirm';
 import { Button, Chip, Chips, Field, H2, Muted, Screen, Stats, Title } from '@/components/ui';
@@ -15,6 +15,7 @@ export default function Report() {
   const d = useData();
   const readOff = useSavingIsOff();
   const now = useNow(60_000);
+  const job = useRef(0);
   const [busy, setBusy] = useState(false);
   const plus = usePlus().has;
   const months = d.settings.reportMonths;
@@ -22,18 +23,20 @@ export default function Report() {
 
   const make = async () => {
     if (busy || !plusNow()) return; // rule 41f: the report waits for the save and stops if it failed
+    const mine = ++job.current;
+    const allowed = () => job.current === mine && plusNow();
     setBusy(true);
     try {
-      if (!(await readyToExport('make the report')) || !plusNow()) return;
+      if (!(await readyToExport('make the report')) || !allowed()) return;
       // QA H3: the diary and the date as they are at the tap, not as the screen last drew them (an attack saved a moment
       // ago, or a minute past midnight, is in the PDF). QA H9: Plus is asked again once the PDF is made.
       const at = Date.now(), fresh = getData();
       await sharePdf(reportHtml(fresh, reportData(fresh, fresh.settings.reportMonths, at), fresh.settings.reportNotes),
-        `Dimroom report ${fileDate.format(at)}.pdf`, plusNow);
+        `Dimroom report ${fileDate.format(at)}.pdf`, allowed);
     } catch {
-      notify("Couldn't make the report", 'Please try again.');
+      if (job.current === mine) notify("Couldn't make the report", 'Please try again.');
     } finally {
-      setBusy(false);
+      if (job.current === mine) setBusy(false);
     }
   };
 
@@ -67,7 +70,10 @@ export default function Report() {
         value={d.settings.reportNotes} editable={!readOff} onChangeText={t => setSetting('reportNotes', t)} />
 
       {plus ? (
-        <Button label={busy ? 'Making the report…' : 'Create and share PDF'} big busy={busy} onPress={() => { if (!busy) void make(); }} />
+        <Button label={busy ? 'Stop waiting for the PDF' : 'Create and share PDF'} big busy={busy} onPress={() => {
+          if (!busy) void make();
+          else { job.current++; setBusy(false); }
+        }} />
       ) : (
         <Button label="Get Plus to create the PDF" big onPress={() => router.push('/plus')} />
       )}

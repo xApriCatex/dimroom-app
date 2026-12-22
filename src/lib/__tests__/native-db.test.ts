@@ -379,3 +379,15 @@ test('43hn: a damaged tag list survives a note edit and stays counted until repl
   expect(cold.repairs()).toBe(0);
   raw.close();
 });
+
+test('43hs: entries and doses without readable times are counted once each', () => {
+  const db = load();
+  db.replaceAll(diary());
+  const raw = fake().raw('dimroom.db');
+  raw.exec("UPDATE entry SET start_at = 'bad', tags = 'bad'; UPDATE dose SET taken_at = 'bad'");
+  const d = db.loadAll();
+  expect(db.repairs()).toBe(2);
+  expect(d.entries).toEqual([]);
+  expect(d.doses).toEqual([]);
+  raw.close();
+});

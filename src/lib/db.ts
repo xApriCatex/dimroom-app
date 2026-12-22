@@ -7,6 +7,7 @@ const KEY = 'dimroom.v2';
 // Nothing stored yet is a new, empty diary. Something stored that can't be read is NOT: it throws, so the store keeps
 // saving off instead of writing an empty diary over it (rule 41a).
 const lists = ['entries', 'medicines', 'doses', 'tags'] as const;
+let lastPartial: string | undefined;
 let missing: (typeof lists[number])[] = [];
 /** Lists missing from the stored diary and filled in as empty on the last load (rule 41g). */
 export const repairs = () => missing.length;
@@ -62,8 +63,10 @@ export function batch(ops: WriteOp[]) {
   // Keep absent lists absent across unrelated edits and restarts.
   const saved: Partial<Data> = { ...next };
   for (const k of left) delete saved[k];
-  target.setItem(`${KEY}.damaged.${newId()}`, original);
-  target.setItem(KEY, JSON.stringify(saved));
+  if (original !== lastPartial) target.setItem(`${KEY}.damaged.${newId()}`, original);
+  const text = JSON.stringify(saved);
+  target.setItem(KEY, text);
+  lastPartial = left.length ? text : undefined;
   missing = left;
 }
 
@@ -102,5 +105,6 @@ export function replaceAll(d: Data, resetDamaged = false) {
     if (original !== null) storage().setItem(`${KEY}.damaged.${newId()}`, original);
   }
   write(d);
+  lastPartial = undefined;
   missing = [];
 }
