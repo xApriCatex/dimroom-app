@@ -139,7 +139,8 @@ test('re-read #7: a chosen file that cannot be read ends the restore with a mess
   } finally {
     (globalThis as { document?: unknown }).document = doc;
   }
-  mockPick = async () => { throw new Error('The file could not be read.'); };
+  const { AppError } = jest.requireActual('../../lib/error-words') as typeof import('../../lib/error-words');
+  mockPick = async () => { throw new AppError('The file could not be read.'); };
   await restoreBackup();
   expect(mockNotify).toHaveBeenCalledWith("Couldn't restore", 'The file could not be read.');
   mockPick = async () => null;

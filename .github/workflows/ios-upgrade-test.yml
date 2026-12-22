@@ -11,11 +11,11 @@ on:
   workflow_dispatch:
 
 env:
-  OLD_COMMIT: 479a5e56a39d4bae8f8cd84a0cefb7bf1b44cb95  # 1.0.1 build 7, as live on the App Store
+  OLD_COMMIT: 6bc59cf664ff6404ba257594e58cac591e779006  # 1.0.2 build 8, as live on the App Store
 
 jobs:
   old-app:
-    runs-on: macos-26  # the Mac the live build's own robot run used
+    runs-on: xcode-27  # the Mac the live build's own robot run used
     timeout-minutes: 60  # a simulator compile measured 10-20 min; a hung one stops here
     env:
       CI: "1"

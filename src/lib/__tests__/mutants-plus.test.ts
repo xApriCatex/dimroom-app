@@ -58,7 +58,7 @@ test("buying asks Apple's sheet for that plan as a subscription, clears an old e
   const { plus, kit, peek } = load({});
   await plus.startPlus();
   kit.purchaseErrorListener.mock.calls[0][0]({ code: 'network', message: 'Old failure' });
-  expect(peek().error).toBe('Old failure');
+  expect(peek().error).toMatch(/^The purchase didn't go through/);
   let open!: () => void;
   kit.requestPurchase.mockImplementation(() => new Promise<void>(r => { open = r; }));
   const buying = plus.buyPlus(MONTH);
@@ -108,7 +108,8 @@ test("cancelling Apple's sheet is silent; a real failure is shown; both clear th
   expect(peek()).toMatchObject({ busy: false, error: null });
   void plus.buyPlus(YEAR);
   failed({ code: 'network', message: 'Payment could not be completed' });
-  expect(peek()).toMatchObject({ busy: false, error: 'Payment could not be completed' });
+  expect(peek().busy).toBe(false);
+  expect(peek().error).toMatch(/^The purchase didn't go through/); // 43ht: never Apple's own text
 });
 
 test('coming back to the app checks again; going to the background does not', async () => {
