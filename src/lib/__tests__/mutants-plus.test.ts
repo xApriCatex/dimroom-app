@@ -313,3 +313,25 @@ test('43hu: missing history ends access only after sync, and a refund notice ove
   await notice({ ...paid, revocationDateIOS: 1 });
   expect(peek().has).toBe(false);
 });
+
+test('43hu: a synced Restore still has a trace if the active list has this transaction', async () => {
+  const { plus, kit, peek } = load({ getAvailablePurchases: jest.fn(async () => []) });
+  await plus.startPlus();
+  await kit.purchaseUpdatedListener.mock.calls[0][0](paid);
+  kit.getActiveSubscriptions.mockResolvedValue([{ ...active[0], transactionId: paid.id }]);
+  expect(await plus.restorePlus()).toBe('plus');
+  expect(peek().has).toBe(true);
+});
+
+test('43hu: a notice during Restore was never part of the earlier sync', async () => {
+  const { plus, kit, peek } = load({ getAvailablePurchases: jest.fn(async () => []) });
+  await plus.startPlus();
+  let answer!: (v: object[]) => void;
+  kit.getActiveSubscriptions.mockImplementationOnce(() => new Promise(r => { answer = r; }));
+  const restoring = plus.restorePlus();
+  await tick();
+  await kit.purchaseUpdatedListener.mock.calls[0][0](paid);
+  answer([]);
+  expect(await restoring).toBe('plus');
+  expect(peek().has).toBe(true);
+});
