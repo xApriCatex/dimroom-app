@@ -5,6 +5,7 @@ import { AppState, Linking } from 'react-native';
 import { useSyncExternalStore } from 'react';
 
 import * as db from './db';
+import { purchaseWords } from './error-words';
 import { CHECK_FAILED, type PlusState, SKUS } from './plus-common';
 
 export { SKUS, type PlusState } from './plus-common';
@@ -18,6 +19,9 @@ try {
 // Without the store module only a development build unlocks everything. A release build that cannot load it stays free
 // and says so: it never quietly gives Plus away, and never tells the user it is on (B1 / rule 42a).
 const STORE_MISSING = "The App Store can't be reached from this copy of Dimroom. Update or reinstall it from the App Store to get Plus.";
+const NO_STORE = "Couldn't reach the App Store. Check your connection and try again.";
+/** Rule 43ht: said for every failure that isn't the connection, never Apple's raw text. */
+const BUY_FAILED = "The purchase didn't go through. Try again in a moment. If you have already paid, tap Restore purchases.";
 const noStore: Partial<PlusState> = __DEV__ ? { status: 'open' } : { status: 'free', error: STORE_MISSING };
 let state: PlusState = { status: 'checking', offers: [], loadingOffers: !!iap, busy: false, error: null, checkError: null, ...(iap ? {} : noStore) };
 const listeners = new Set<() => void>();
@@ -216,7 +220,7 @@ export async function startPlus() {
       });
       kit.purchaseErrorListener(e => {
         buyFailed = e.code !== kit.ErrorCode.UserCancelled;
-        set({ busy: restoring, error: buyFailed ? e.message : null });
+        set({ busy: restoring, error: buyFailed ? purchaseWords(e, NO_STORE, BUY_FAILED) : null });
       });
     } catch {
       // Half registered (the first listener took, the second failed): take the first back, or each retry adds another.
@@ -242,7 +246,7 @@ export async function startPlus() {
     await within(kit.initConnection(), ASK_MS);
   } catch {
     started = false; // so Try again can connect later
-    set({ status: fallback(), loadingOffers: false, error: "Couldn't reach the App Store. Check your connection and try again." });
+    set({ status: fallback(), loadingOffers: false, error: NO_STORE });
     return;
   }
   connected = true;
@@ -266,7 +270,7 @@ export async function loadOffers() {
     set({ offers, loadingOffers: false, error: offers.length ? (buyFailed ? state.error : null) : "Couldn't get prices from the App Store. Check your connection and try again." });
     if (!offers.length) buyFailed = false;
   } catch {
-    if (mine === priced) set({ loadingOffers: false, error: "Couldn't reach the App Store. Check your connection and try again." });
+    if (mine === priced) set({ loadingOffers: false, error: NO_STORE });
   }
 }
 

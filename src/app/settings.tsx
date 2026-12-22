@@ -12,6 +12,7 @@ import { clearFiles, oweCleanup, pickText, settleCleanup, shareText } from '@/li
 import { plusNow, usePlus } from '@/lib/plus';
 import { SITE } from '@/lib/plus-common';
 import { deleteEverything, getData, readyToExport, readyToReplace, replaceAllData, setSetting, useData, useSavingIsOff } from '@/lib/store';
+import { errorWords } from '@/lib/error-words';
 
 // One restore at a time (rule 40a): a second tap while the picker or the question is open does nothing. The entry
 // count in the question is read when it is asked (rule 41e), and filled-in details are counted (rule 41g).
@@ -32,7 +33,7 @@ export async function restoreBackup() {
       else notify("Couldn't restore", "Dimroom couldn't write to this phone's storage (it may be full), so nothing was changed. Your diary is as it was.");
     }
   } catch (err) {
-    notify("Couldn't restore", (err as Error).message);
+    notify("Couldn't restore", errorWords(err));
   } finally {
     restoring = false;
   }
@@ -47,7 +48,7 @@ export default function Settings() {
   const exportAs = (what: string, make: () => string, name: string, type: string) => {
     if (!readyToExport(what)) return;
     shareText(make(), `${name} ${dateKey(Date.now())}.${type === 'text/csv' ? 'csv' : 'json'}`, type)
-      .catch(e => notify("Couldn't create the file", (e as Error).message));
+      .catch(e => notify("Couldn't create the file", errorWords(e)));
   };
 
   // Rule 43by: the backup is read back through the same checks a restore makes before it leaves the phone, so a file
@@ -56,11 +57,11 @@ export default function Settings() {
     if (!readyToExport('save a backup')) return;
     const text = toBackup(getData());
     try { readBackup(text); } catch (err) {
-      const reason = (err as Error).message.split(/, so |, which /)[0].replace(/\.?$/, '.');
+      const reason = errorWords(err, 'It could not be read back.').split(/, so |, which /)[0].replace(/\.?$/, '.');
       if (!(await confirm("This backup wouldn't restore", `Dimroom checked the file before saving it. ${reason} You can still save it, but Dimroom would refuse to restore from it.`, 'Save anyway'))) return;
     }
     shareText(text, `Dimroom backup ${dateKey(Date.now())}.json`, 'application/json')
-      .catch(e => notify("Couldn't create the file", (e as Error).message));
+      .catch(e => notify("Couldn't create the file", errorWords(e)));
   };
 
   const wipe = async () => {

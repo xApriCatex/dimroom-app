@@ -199,7 +199,7 @@ export function replaceAll(d: Data, resetDamaged = false) {
     if (resetDamaged) removeKeptAside();
   } catch (e) {
     const main = file(DIARY);
-    if (!resetDamaged || !main?.exists || !/empty diary database|file is not a database|database disk image is malformed/i.test(String(e))) throw e;
+    if (!resetDamaged || !main?.exists || !/empty diary database|file is not a database|database disk image is malformed/i.test(String(e))) throw e; // raw-ok: read, not shown
     if (opened) { opened.closeSync(); opened = null; }
     const staged = openDiary(RESET);
     try { replaceRows(staged, d, true); } finally { staged.closeSync(); }
