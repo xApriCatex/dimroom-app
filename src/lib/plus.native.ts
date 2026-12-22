@@ -142,12 +142,12 @@ let latest: Promise<Answer> = Promise.resolve('failed');
 // 43hu: protect only the period Apple reported, never a previous renewal of the same plan.
 let reported: IAP.PurchaseIOS | null = null;
 const revoked = new Set<string>();
-let syncedRestore = false;
-async function takenBack(p: IAP.PurchaseIOS, synced: boolean) {
+let syncedNotice: IAP.PurchaseIOS | null = null;
+async function takenBack(p: IAP.PurchaseIOS) {
   try {
     const history = await within(iap!.getAvailablePurchases({ onlyIncludeActiveItemsIOS: false }), ASK_MS);
     const match = history.find(t => t.productId === p.productId && t.id === p.id) as IAP.PurchaseIOS | undefined;
-    return match ? !!match.revocationDateIOS : synced;
+    return match ? !!match.revocationDateIOS : 'missing';
   } catch { return false; }
 }
 
@@ -169,11 +169,14 @@ async function check(): Promise<Answer> {
   const mine = ++asked;
   try {
     const notice = reported;
-    const history = notice && takenBack(notice, syncedRestore);
+    const history = notice && takenBack(notice);
     const active = await within(iap.getActiveSubscriptions(SKUS), ASK_MS).catch(() => null);
-    const gone = await history;
+    const result = await history;
+    // A different account is established only for a transaction covered by this sync and absent from both lists.
+    const gone = result === true || (result === 'missing' && notice === syncedNotice && active &&
+      !active.some(s => s.isActive && s.transactionId === notice?.id));
     if (notice && gone && notice === reported && mine >= answered) {
-      revoked.add(notice.id);
+      if (result === true) revoked.add(notice.id);
       reported = null;
     }
     const subs: { expirationDateIOS?: number | null }[] = (active ?? []).filter(s =>
@@ -397,17 +400,18 @@ export async function restorePlus(): Promise<'plus' | 'none' | 'failed' | 'busy'
   set({ busy: true, error: null });
   const before = answered;
   let synced = true;
-  let answer: Answer;
+  let answer: Answer = 'failed';
+  const beforeSync = reported;
   try {
     try { await within(iap.restorePurchases(), RESTORE_MS); } catch { synced = false; }
-    syncedRestore = synced;
+    syncedNotice = synced ? beforeSync : null;
     await refreshPlus();
     answer = await settled();
     if (answered > before) answer = plusNow() ? 'plus' : 'free';
   } finally {
     restoring = false;
-    syncedRestore = false;
-    set({ busy: false, ...(synced && answer! !== 'failed' ? { waiting: false } : {}) });
+    syncedNotice = null;
+    set({ busy: false, ...(synced && answer !== 'failed' ? { waiting: false } : {}) });
   }
   // "Nothing to restore" only when Apple both synced and answered, in the newest check, with no subscription.
   if (answer === 'failed') return 'failed';
