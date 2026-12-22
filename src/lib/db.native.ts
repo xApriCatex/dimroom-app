@@ -85,22 +85,36 @@ function scrub(d: SQLite.SQLiteDatabase, always: boolean) {
 }
 
 // Damaged values read back as their defaults on the last load (rule 41g); the store tells the user how many.
-let fixed = 0;
-const repaired = () => { fixed++; };
-export const repairs = () => fixed;
-const all = <T>(t: TableName) => open().getAllSync<Record<string, unknown>>(`SELECT * FROM ${t}`).map(r => fromRow<T>(t, r, repaired));
+// 43hn: keep the original SQLite fields until the transaction replacing them commits.
+const damaged = new Map<string, object>();
+const missing = new Set<string>();
+export const repairs = () => missing.size;
+function remember(key: string, row: object) {
+  damaged.set(key, row);
+  missing.add(key);
+}
+function archive(db: SQLite.SQLiteDatabase, key: string) {
+  const row = damaged.get(key);
+  if (row) db.runSync('INSERT INTO meta (key, value) VALUES (?, ?)', `damaged:${newId()}`, JSON.stringify(row));
+}
+const all = <T>(t: TableName) => open().getAllSync<Record<string, unknown>>(`SELECT * FROM ${t}`).map(r =>
+  fromRow<T>(t, r, () => remember(`${t}:${r.id}`, r)));
 
 export function loadAll(): Data {
-  fixed = 0;
+  damaged.clear();
+  missing.clear();
+  for (const r of open().getAllSync<{ key: string }>("SELECT key FROM meta WHERE key LIKE 'missing:%'")) {
+    missing.add(r.key.slice('missing:'.length));
+  }
   const settings: Settings = { ...DEFAULT_SETTINGS };
   for (const r of open().getAllSync<{ key: string; value: string }>('SELECT * FROM setting')) {
-    try { (settings as Record<string, unknown>)[r.key] = JSON.parse(r.value); } catch { repaired(); /* a damaged value keeps the usual setting */ }
+    try { (settings as Record<string, unknown>)[r.key] = JSON.parse(r.value); } catch { remember(`setting:${r.key}`, r); /* a damaged value keeps the usual setting */ }
   }
   return { entries: all<Entry>('entry'), medicines: all<Medicine>('medicine'), doses: all<Dose>('dose'), tags: all<Tag>('tag'), settings };
 }
 
 export function put(t: TableName, obj: object) {
-  putInto(open(), t, obj);
+  batch([{ kind: 'put', t, obj: obj as { id: string } }]);
 }
 
 function putInto(db: SQLite.SQLiteDatabase, t: TableName, obj: object) {
@@ -112,11 +126,11 @@ function putInto(db: SQLite.SQLiteDatabase, t: TableName, obj: object) {
 }
 
 export function del(t: TableName, id: string) {
-  open().runSync(`DELETE FROM ${t} WHERE id = ?`, enc(id) as string); // the id as it was stored (rule 43db)
+  batch([{ kind: 'del', t, id }]);
 }
 
 export function putSetting(key: string, value: unknown) {
-  settingInto(open(), key, value);
+  batch([{ kind: 'setting', key, value }]);
 }
 
 const settingInto = (db: SQLite.SQLiteDatabase, key: string, value: unknown) =>
@@ -125,13 +139,28 @@ const settingInto = (db: SQLite.SQLiteDatabase, key: string, value: unknown) =>
 /** Several changes as one (QA C3): every one reaches the file or none does, so an attack and its doses are never split
  *  by a refused write or the app closing halfway. */
 export function batch(ops: WriteOp[]) {
-  open().withTransactionSync(() => {
+  const db = open();
+  const changes = new Map<string, boolean>();
+  db.withTransactionSync(() => {
     for (const op of ops) {
-      if (op.kind === 'put') put(op.t, op.obj);
-      else if (op.kind === 'del') del(op.t, op.id);
-      else putSetting(op.key, op.value);
+      if (missing.size) {
+        const key = op.kind === 'setting' ? `setting:${op.key}` : `${op.t}:${enc(op.kind === 'put' ? op.obj.id : op.id)}`;
+        if (missing.has(key)) {
+          if (!changes.has(key)) archive(db, key);
+          const stillMissing = op.kind === 'put' && op.t === 'entry' && !(op.obj as Entry).tags?.length;
+          writeMeta('missing:' + key, stillMissing ? '1' : null);
+          changes.set(key, stillMissing);
+        }
+      }
+      if (op.kind === 'put') putInto(db, op.t, op.obj);
+      else if (op.kind === 'del') db.runSync(`DELETE FROM ${op.t} WHERE id = ?`, enc(op.id) as string);
+      else settingInto(db, op.key, op.value);
     }
   });
+  for (const [key, stillMissing] of changes) {
+    damaged.delete(key);
+    if (!stillMissing) missing.delete(key);
+  }
 }
 
 /** The app's own bookkeeping (not part of the diary, so never in a backup and never wiped with it). */
@@ -162,8 +191,13 @@ export function writePlusCopy(value: string) {
   openPlusCopy().runSync('INSERT OR REPLACE INTO entitlement (id, value) VALUES (1, ?)', value);
 }
 
-function replaceRows(db: SQLite.SQLiteDatabase, d: Data, staged = false) {
+function replaceRows(db: SQLite.SQLiteDatabase, d: Data, staged = false, wipe = false) {
   db.withTransactionSync(() => {
+    if (!staged) {
+      if (wipe) db.runSync("DELETE FROM meta WHERE key LIKE 'damaged:%'");
+      for (const key of damaged.keys()) archive(db, key);
+      db.runSync("DELETE FROM meta WHERE key LIKE 'missing:%'");
+    }
     for (const t of Object.keys(TABLES) as TableName[]) db.runSync(`DELETE FROM ${t}`);
     db.runSync('DELETE FROM setting');
     d.entries.forEach(e => putInto(db, 'entry', e));
@@ -173,6 +207,8 @@ function replaceRows(db: SQLite.SQLiteDatabase, d: Data, staged = false) {
     Object.entries(d.settings).forEach(([k, val]) => settingInto(db, k, val));
     if (staged) db.runSync('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', RESET_READY, '1');
   });
+  damaged.clear();
+  missing.clear();
   // Rebuild the file so no freed page from before this version survives (rule 42i); if that fails, the next launch
   // rebuilds it. The app never turns on SQLite's write-ahead log (the journal is the default, deleted on each commit),
   // so the checkpoint is only a guard should that ever change.
@@ -193,7 +229,7 @@ function removeKeptAside() {
 /** An explicit wipe can replace a confirmed cut-off or malformed file. A busy/read-only disk is never classified as damaged. */
 export function replaceAll(d: Data, resetDamaged = false) {
   try {
-    replaceRows(open(), d);
+    replaceRows(open(), d, false, resetDamaged);
     // Delete everything on a readable diary also removes recovery copies kept from an earlier damaged reset, so no old
     // diary text stays on the phone (rule 42i). A copy that cannot be removed now is tried at the next Delete everything.
     if (resetDamaged) removeKeptAside();

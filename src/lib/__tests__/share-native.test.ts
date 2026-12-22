@@ -23,7 +23,8 @@ jest.mock('expo-print', () => ({
   }),
 }));
 jest.mock('expo-sharing', () => ({ shareAsync: (uri: string) => mockShareAsync(uri) }));
-jest.mock('expo-document-picker', () => ({}));
+const mockPicker = jest.fn();
+jest.mock('expo-document-picker', () => ({ getDocumentAsync: () => mockPicker() }));
 jest.mock('expo-file-system', () => {
   class File {
     uri: string;
@@ -343,4 +344,12 @@ test('rule 43fc: a report the phone never finishes printing is given up on, and 
   } finally {
     jest.useRealTimers();
   }
+});
+
+test('43hk: a late picker result loses its cache copy without reading it', async () => {
+  const uri = 'cache/DocumentPicker/late.json';
+  mockDisk.add(uri);
+  mockPicker.mockResolvedValueOnce({ assets: [{ uri }] });
+  expect(await share.pickText(() => false)).toBeNull();
+  expect(mockDisk.has(uri)).toBe(false);
 });

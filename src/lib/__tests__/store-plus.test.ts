@@ -503,3 +503,9 @@ describe('rules 41e-41g', () => {
     expect(readBackup(JSON.stringify(file)).filled).toBe(5 + 3); // endAt, day, notes, createdAt, updatedAt; limitDays, hidden, sort
   });
 });
+
+test('43hs: dismissing the launch warning never silently approves an incomplete export', async () => {
+  const { store, notify } = loadStore({ repairs: 2 });
+  expect(await store.readyToExport('save a backup')).toBe(false);
+  expect(notify.mock.calls.at(-1)?.[1]).toContain('2');
+});

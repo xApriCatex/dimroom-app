@@ -139,6 +139,18 @@ function within<T>(p: Promise<T>, ms: number): Promise<T> {
 }
 type Answer = 'plus' | 'free' | 'failed';
 let latest: Promise<Answer> = Promise.resolve('failed');
+// 43hu: protect only the period Apple reported, never a previous renewal of the same plan.
+let reported: IAP.PurchaseIOS | null = null;
+const revoked = new Set<string>();
+let syncedRestore = false;
+async function takenBack(p: IAP.PurchaseIOS, synced: boolean) {
+  try {
+    const history = await within(iap!.getAvailablePurchases({ onlyIncludeActiveItemsIOS: false }), ASK_MS);
+    const match = history.find(t => t.productId === p.productId && t.id === p.id) as IAP.PurchaseIOS | undefined;
+    return match ? !!match.revocationDateIOS : synced;
+  } catch { return false; }
+}
+
 export function refreshPlus(): Promise<Answer> {
   const p = check();
   latest = p;
@@ -156,11 +168,23 @@ async function check(): Promise<Answer> {
   if (!iap) return 'failed';
   const mine = ++asked;
   try {
-    const subs = (await within(iap.getActiveSubscriptions(SKUS), ASK_MS)).filter(s => s.isActive && SKUS.includes(s.productId));
+    const notice = reported;
+    const history = notice && takenBack(notice, syncedRestore);
+    const active = await within(iap.getActiveSubscriptions(SKUS), ASK_MS).catch(() => null);
+    const gone = await history;
+    if (notice && gone && notice === reported && mine >= answered) {
+      revoked.add(notice.id);
+      reported = null;
+    }
+    const subs: { expirationDateIOS?: number | null }[] = (active ?? []).filter(s =>
+      s.isActive && SKUS.includes(s.productId) && !revoked.has(s.transactionId));
+    if (notice && notice === reported && !gone && (notice.expirationDateIOS ?? 0) > Date.now()) {
+      subs.push(notice);
+    } else if (!active && !gone) throw new Error('No subscription answer');
     const answer = subs.length ? 'plus' : 'free';
     // Codex 1.0.2 read, finding 1: an older "not subscribed" never counts once a newer check has started (as in 1.0.1),
     // so a newer check that fails offline falls back to the kept paid period instead of a "not subscribed" just written.
-    if (mine < answered || (!subs.length && mine !== asked)) return answer;
+    if (mine < answered || (!subs.length && !gone && mine !== asked)) return answer;
     readKept();
     answered = mine;
     // Finding 2 (APP-CHECKLIST 43gm): a kept copy that could not be read may hold the paid period. "Not subscribed" is
@@ -172,6 +196,7 @@ async function check(): Promise<Answer> {
       set({ status: answer, checkError: null });
       return answer;
     }
+    if (subs.length && state.waiting) set({ waiting: false });
     keep(subs.length ? subs : null);
     set({ status: answer, checkError: null });
     return answer;
@@ -192,6 +217,35 @@ let connected = false;
 let listening = false;
 let restoring = false; // its own flag: a purchase finishing meanwhile must not let a second Restore start (re-read)
 
+// 43hm: unlabelled listener errors cannot identify a request after two sheets overlap.
+let buyRun = 0;
+let openBuys = 0;
+let crossed = false;
+let gaveUp = false;
+let timer: ReturnType<typeof setTimeout> | undefined;
+function armBuyTimer() {
+  clearTimeout(timer);
+  const run = buyRun;
+  timer = setTimeout(() => {
+    if (run !== buyRun || restoring || !state.busy) return;
+    gaveUp = true;
+    buyRun++;
+    buyFailed = true;
+    set({ busy: false, error: "The App Store hasn't answered yet." });
+    void refreshPlus();
+  }, 60_000);
+}
+function pending(code: unknown) {
+  return code != null && (code === iap?.ErrorCode.DeferredPayment || code === iap?.ErrorCode.Pending);
+}
+function waiting() {
+  if (state.status === 'plus' && inPeriod()) return;
+  clearTimeout(timer);
+  buyRun++;
+  buyFailed = false;
+  set({ waiting: true, busy: restoring, error: null });
+}
+
 export async function startPlus() {
   if (!iap || started) return;
   started = true;
@@ -204,21 +258,39 @@ export async function startPlus() {
       bought = kit.purchaseUpdatedListener(async p => {
         if (!SKUS.includes(p.productId)) return;
         const ios = p as IAP.PurchaseIOS;
+        if (p.purchaseState === 'pending') return waiting();
         const expires = ios.expirationDateIOS;
-        if (!ios.revocationDateIOS && (expires == null || expires > Date.now())) {
+        if (ios.revocationDateIOS) {
+          revoked.add(p.id);
+          if (reported?.id === p.id) {
+            reported = null;
+            answered = ++asked;
+            keep(null);
+            set({ status: 'free' });
+          }
+        } else if (!revoked.has(p.id) && (expires == null || expires > Date.now())) {
           readKept();
           answered = ++asked;
           const saved = keep([ios]);
-          set({ status: 'plus', checkError: null });
+          reported = { ...ios, expirationDateIOS: until };
+          clearTimeout(timer);
+          buyRun++;
+          buyFailed = false;
+          set({ status: 'plus', checkError: null, waiting: false, busy: restoring, error: null });
+          const checking = refreshPlus();
           if (saved) {
             try { await within(kit.finishTransaction({ purchase: p, isConsumable: false }), ASK_MS); } catch {}
           }
+          await checking;
+          return;
         }
         await refreshPlus();
-        buyFailed = false;
-        set({ busy: restoring, error: null }); // a Restore still out keeps the screen busy (re-read)
       });
       kit.purchaseErrorListener(e => {
+        if (pending(e.code)) return waiting();
+        if (restoring || crossed || state.waiting || (!state.busy && buyRun > 0)) return;
+        clearTimeout(timer);
+        buyRun++;
         buyFailed = e.code !== kit.ErrorCode.UserCancelled;
         set({ busy: restoring, error: buyFailed ? purchaseWords(e, NO_STORE, BUY_FAILED) : null });
       });
@@ -239,7 +311,13 @@ export async function startPlus() {
       persist();
       await Promise.all([refreshPlus(), loadOffers()]);
     };
-    AppState.addEventListener('change', s => { if (s === 'active') void again(); });
+    AppState.addEventListener('change', s => {
+      clearTimeout(timer);
+      if (s === 'active') {
+        if (state.busy && !restoring) armBuyTimer();
+        void again();
+      }
+    });
     setInterval(() => void again(), 3_600_000);
   }
   try {
@@ -285,20 +363,28 @@ export async function checkAgain() {
 export async function buyPlus(sku: string) {
   // Rule 43l: checked at the moment of the tap. Never a purchase sheet over another app, for someone who already has
   // Plus, or for a plan the App Store no longer offers.
-  if (!iap || state.busy || state.loadingOffers || AppState.currentState !== 'active' || plusNow()) return;
+  if (!iap || state.busy || state.waiting || state.loadingOffers || AppState.currentState !== 'active' || plusNow()) return;
   if (!state.offers.length) { await loadOffers(); return; }
   if (!state.offers.some(o => o.id === sku)) return;
   buyFailed = false;
+  const run = ++buyRun;
+  crossed = gaveUp || openBuys > 0;
+  openBuys++;
+  armBuyTimer();
   set({ busy: true, error: null });
   try {
     await iap.requestPurchase({ request: { apple: { sku } }, type: 'subs' });
   } catch (e) {
     // Failures and cancels may also arrive through purchaseErrorListener. A sheet that never opened must still say so
     // (QA M3); a cancel stays quiet.
+    const code = (e as { code?: unknown } | null)?.code;
+    if (pending(code)) return waiting();
+    if (run !== buyRun || restoring) return;
+    clearTimeout(timer);
     const cancelled = (e as { code?: unknown } | null)?.code === iap.ErrorCode.UserCancelled;
     buyFailed = !cancelled;
     set({ busy: restoring, error: cancelled ? null : "The App Store couldn't start the purchase. Nothing was charged. Try again." });
-  }
+  } finally { openBuys--; }
 }
 
 /** Restore purchases: asks Apple to sync, then checks again. A failed sync or check is reported as failed, never as
@@ -307,18 +393,21 @@ export async function restorePlus(): Promise<'plus' | 'none' | 'failed' | 'busy'
   if (!iap) return __DEV__ ? 'plus' : 'failed';
   if (state.busy || restoring) return 'busy'; // finding 5: a second tap while one is out starts nothing
   restoring = true;
+  buyRun++;
   set({ busy: true, error: null });
   const before = answered;
   let synced = true;
   let answer: Answer;
   try {
     try { await within(iap.restorePurchases(), RESTORE_MS); } catch { synced = false; }
+    syncedRestore = synced;
     await refreshPlus();
     answer = await settled();
     if (answered > before) answer = plusNow() ? 'plus' : 'free';
   } finally {
     restoring = false;
-    set({ busy: false });
+    syncedRestore = false;
+    set({ busy: false, ...(synced && answer! !== 'failed' ? { waiting: false } : {}) });
   }
   // "Nothing to restore" only when Apple both synced and answered, in the newest check, with no subscription.
   if (answer === 'failed') return 'failed';

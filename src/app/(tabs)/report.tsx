@@ -21,9 +21,10 @@ export default function Report() {
   const r = reportData(d, months, now);
 
   const make = async () => {
-    if (busy || !plusNow() || !readyToExport('make the report')) return; // rule 41f: the report waits for the save and stops if it failed
+    if (busy || !plusNow()) return; // rule 41f: the report waits for the save and stops if it failed
     setBusy(true);
     try {
+      if (!(await readyToExport('make the report')) || !plusNow()) return;
       // QA H3: the diary and the date as they are at the tap, not as the screen last drew them (an attack saved a moment
       // ago, or a minute past midnight, is in the PDF). QA H9: Plus is asked again once the PDF is made.
       const at = Date.now(), fresh = getData();

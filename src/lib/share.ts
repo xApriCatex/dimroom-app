@@ -22,13 +22,13 @@ export function oweCleanup(): boolean { return true; /* the browser keeps no cop
 export function settleCleanup() { /* the browser keeps no copies */ }
 export async function finishCleanup() { return true; }
 
-export async function pickText(): Promise<string | null> {
+export async function pickText(current = () => true): Promise<string | null> {
   return new Promise((resolve, reject) => {
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = 'application/json,.json';
     // Re-read #7: a file that can't be read ends the restore with an error, so the next restore can start.
-    input.onchange = () => { const f = input.files?.[0]; if (!f) resolve(null); else f.text().then(resolve, reject); };
+    input.onchange = () => { const f = input.files?.[0]; if (!f || !current()) resolve(null); else f.text().then(resolve, reject); };
     // QA M2: closing the picker without a file is a cancel, so the restore that is waiting on it ends.
     input.oncancel = () => resolve(null);
     input.click();

@@ -60,8 +60,8 @@ export function fromRow<T>(table: TableName, row: Record<string, unknown>, onRep
 /** A damaged list column reads as empty instead of stopping the whole diary from opening. */
 function safeList(v: unknown, onRepair: () => void): unknown[] {
   try {
-    const x = JSON.parse((v as string) || '[]');
-    if (Array.isArray(x)) return x;
+    const x = JSON.parse(v as string);
+    if (Array.isArray(x) && x.every(id => typeof id === 'string')) return x;
   } catch { /* counted below */ }
   onRepair();
   return [];

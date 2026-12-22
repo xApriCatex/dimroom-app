@@ -1,6 +1,7 @@
 // Settings: modes, lists, getting data out and back in, and deleting it.
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
+import { useSyncExternalStore } from 'react';
 import { Linking } from 'react-native';
 
 import { confirm, notify } from '@/components/confirm';
@@ -16,12 +17,27 @@ import { errorWords } from '@/lib/error-words';
 
 // One restore at a time (rule 40a): a second tap while the picker or the question is open does nothing. The entry
 // count in the question is read when it is asked (rule 41e), and filled-in details are counted (rule 41g).
-let restoring = false;
+let picking: object | null = null;
+let confirming = false;
+const watchers = new Set<() => void>();
+function watchPicker(fn: () => void) {
+  watchers.add(fn);
+  return () => { watchers.delete(fn); };
+}
+function setPicker(next: object | null) {
+  picking = next;
+  watchers.forEach(fn => fn());
+}
 export async function restoreBackup() {
-  if (restoring) return;
-  restoring = true;
+  if (picking || confirming) return;
+  let ownConfirmation = false;
+  const mine = {};
+  setPicker(mine);
   try {
-    const text = await pickText();
+    const text = await pickText(() => picking === mine);
+    if (picking !== mine) return;
+    ownConfirmation = confirming = true;
+    setPicker(null);
     if (text === null) return; // only no file is a cancel; an empty file is explained like any unreadable one (QA L1)
     const { data: next, filled } = readBackup(text);
     const fills = filled ? ` ${filled} missing ${filled === 1 ? 'detail is' : 'details are'} filled in with Dimroom's usual value.` : '';
@@ -33,20 +49,22 @@ export async function restoreBackup() {
       else notify("Couldn't restore", "Dimroom couldn't write to this phone's storage (it may be full), so nothing was changed. Your diary is as it was.");
     }
   } catch (err) {
-    notify("Couldn't restore", errorWords(err));
+    if (picking === mine || ownConfirmation) notify("Couldn't restore", errorWords(err));
   } finally {
-    restoring = false;
+    if (picking === mine) setPicker(null);
+    if (ownConfirmation) confirming = false;
   }
 }
 
 export default function Settings() {
+  const waiting = useSyncExternalStore(watchPicker, () => !!picking, () => false);
   const d = useData();
   const n = d.entries.length;
   const plus = usePlus();
   const off = useSavingIsOff();
 
-  const exportAs = (what: string, make: () => string, name: string, type: string) => {
-    if (!readyToExport(what)) return;
+  const exportAs = async (what: string, make: () => string, name: string, type: string) => {
+    if (!(await readyToExport(what))) return;
     shareText(make(), `${name} ${dateKey(Date.now())}.${type === 'text/csv' ? 'csv' : 'json'}`, type)
       .catch(e => notify("Couldn't create the file", errorWords(e)));
   };
@@ -54,7 +72,7 @@ export default function Settings() {
   // Rule 43by: the backup is read back through the same checks a restore makes before it leaves the phone, so a file
   // that could never be restored is not handed over as if it were safe, unless the person still wants it.
   const saveBackup = async () => {
-    if (!readyToExport('save a backup')) return;
+    if (!(await readyToExport('save a backup'))) return;
     const text = toBackup(getData());
     try { readBackup(text); } catch (err) {
       const reason = errorWords(err, 'It could not be read back.').split(/, so |, which /)[0].replace(/\.?$/, '.');
@@ -114,7 +132,9 @@ export default function Settings() {
       <Group>
         <Row label="Export as a spreadsheet" onPress={() => exportAs('export', () => toCsv(getData()), 'Dimroom export', 'text/csv')} />
         <Row label="Save a backup file" onPress={() => { void saveBackup(); }} />
-        <Row label="Restore from a backup file" onPress={restoreBackup} />
+        {waiting
+          ? <Row label="Stop waiting for the backup file" onPress={() => setPicker(null)} />
+          : <Row label="Restore from a backup file" onPress={() => { void restoreBackup(); }} />}
         <Row label="Delete everything" danger onPress={wipe} />
       </Group>
       <Muted>Your diary is kept on this phone, not on a server: no account, no tracking, and Dimroom sends none of it anywhere. Your phone's own backup may include it. A backup file is a copy you control, for keeping or moving to a new phone; save one now and then to Files or email it to yourself.</Muted>

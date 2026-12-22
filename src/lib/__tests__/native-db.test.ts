@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- each test loads the phone storage file fresh, by name */
 // Rules 42b, 42c and 42i on the phone's own storage file (db.native.ts), run against a real SQLite file on disk.
 // Before this file, no test ran db.native.ts at all: every store test swapped it for a stand-in.
-import type { Data } from '../model';
+import type { Data, Entry } from '../model';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -361,3 +361,21 @@ describe.each(['medicine', 'setting'])('a restore refused at the %s write, after
 
 // Rule 43fj: every spy (the AppState stand-ins above) is taken back after each test.
 afterEach(() => jest.restoreAllMocks());
+
+test('43hn: a damaged tag list survives a note edit and stays counted until replaced', () => {
+  const db = load();
+  db.replaceAll(diary());
+  const raw = fake().raw('dimroom.db');
+  raw.exec("UPDATE entry SET tags = 'broken ['");
+  const entry = db.loadAll().entries[0];
+  db.batch([{ kind: 'put', t: 'entry', obj: { ...entry, notes: 'edited' } as Entry }]);
+  const copy = raw.prepare("SELECT value FROM meta WHERE key LIKE 'damaged:%'").get();
+  expect(JSON.parse(copy.value as string)).toMatchObject({ tags: 'broken [', notes: NOTE });
+  const cold = load();
+  cold.loadAll();
+  expect(cold.repairs()).toBe(1);
+  cold.put('entry', diary().entries[0]);
+  cold.loadAll();
+  expect(cold.repairs()).toBe(0);
+  raw.close();
+});

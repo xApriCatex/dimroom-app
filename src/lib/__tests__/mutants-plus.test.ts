@@ -102,8 +102,7 @@ test("cancelling Apple's sheet is silent; a real failure is shown; both clear th
   const { plus, kit, peek } = load({});
   await plus.startPlus();
   const failed = kit.purchaseErrorListener.mock.calls[0][0];
-  kit.requestPurchase.mockImplementation(() => new Promise(() => {}));
-  void plus.buyPlus(YEAR);
+  await plus.buyPlus(YEAR);
   failed({ code: 'user-cancelled', message: 'The user cancelled' });
   expect(peek()).toMatchObject({ busy: false, error: null });
   void plus.buyPlus(YEAR);
@@ -242,3 +241,75 @@ test('a subscriber whose Restore worked keeps Plus when a later reconnect fails 
 
 // Rule 43fj: every spy (the AppState stand-ins above) is taken back after each test.
 afterEach(() => jest.restoreAllMocks());
+
+const paid = { productId: YEAR, id: 'paid', purchaseState: 'purchased' };
+test('43hi: pending stays visible across an empty foreground check and blocks only Buy', async () => {
+  const { plus, kit, peek, appState } = load({});
+  await plus.startPlus();
+  await plus.buyPlus(YEAR);
+  await kit.purchaseUpdatedListener.mock.calls[0][0]({ ...paid, purchaseState: 'pending' });
+  await appState('active');
+  expect(peek()).toMatchObject({ waiting: true, busy: false, has: false });
+  expect(kit.finishTransaction).not.toHaveBeenCalled();
+  await plus.buyPlus(MONTH);
+  expect(kit.requestPurchase).toHaveBeenCalledTimes(1);
+  expect(await plus.restorePlus()).toBe('none');
+  expect(peek().waiting).toBe(false);
+});
+
+test('43hm: timeout waits for foreground, stale errors and a pending notice cannot release Restore', async () => {
+  const { plus, kit, peek, appState } = load({ ErrorCode: { Pending: 'pending' } });
+  await plus.startPlus();
+  await plus.buyPlus(YEAR);
+  await appState('background');
+  await jest.advanceTimersByTimeAsync(61000);
+  expect(peek().busy).toBe(true);
+  await appState('active');
+  const checks = kit.getActiveSubscriptions.mock.calls.length;
+  await jest.advanceTimersByTimeAsync(60001);
+  expect(peek().busy).toBe(false);
+  expect(kit.getActiveSubscriptions.mock.calls.length).toBeGreaterThan(checks);
+  await plus.buyPlus(MONTH);
+  const fail = kit.purchaseErrorListener.mock.calls[0][0];
+  fail({ code: 'network' });
+  expect(peek().busy).toBe(true);
+  await jest.advanceTimersByTimeAsync(60001);
+  let sync!: () => void;
+  kit.restorePurchases.mockImplementation(() => new Promise<void>(r => { sync = r; }));
+  const restore = plus.restorePlus();
+  fail({ code: 'network' });
+  fail({ code: 'pending' });
+  expect(peek()).toMatchObject({ busy: true, waiting: true, error: null });
+  sync();
+  expect(await restore).toBe('none');
+});
+
+test('43hu: delayed lists keep the paid period until this transaction is refunded', async () => {
+  const history = jest.fn().mockResolvedValue([]);
+  const { plus, kit, peek } = load({ getAvailablePurchases: history });
+  await plus.startPlus();
+  const notice = kit.purchaseUpdatedListener.mock.calls[0][0]({ ...paid, expirationDateIOS: Date.now() + 90000 });
+  expect(peek().has).toBe(true);
+  await notice;
+  expect(peek().has).toBe(true);
+  expect(history).toHaveBeenCalledWith({ onlyIncludeActiveItemsIOS: false });
+  history.mockRejectedValueOnce(new Error('offline'));
+  await plus.refreshPlus();
+  expect(peek().has).toBe(true);
+  history.mockResolvedValue([{ ...paid, revocationDateIOS: 1 }]);
+  await plus.refreshPlus();
+  expect(peek().has).toBe(false);
+});
+
+test('43hu: missing history ends access only after sync, and a refund notice overrides stale lists', async () => {
+  const { plus, kit, peek } = load({ getAvailablePurchases: jest.fn(async () => []) });
+  await plus.startPlus();
+  const notice = kit.purchaseUpdatedListener.mock.calls[0][0];
+  await notice(paid);
+  expect(peek().has).toBe(true);
+  expect(await plus.restorePlus()).toBe('none');
+  kit.getActiveSubscriptions.mockResolvedValue([{ ...active[0], transactionId: paid.id }]);
+  await notice(paid);
+  await notice({ ...paid, revocationDateIOS: 1 });
+  expect(peek().has).toBe(false);
+});

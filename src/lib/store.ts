@@ -2,7 +2,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
-import { notify } from '@/components/confirm';
+import { confirm, notify } from '@/components/confirm';
 
 import * as raw from './db';
 import {
@@ -106,7 +106,7 @@ const db = {
 
 /** Before any export or share (rule 41f): saves what is pending first, and says no if that fails or saving is off,
  *  so a file never leaves without the phone having it, or carries the empty stand-in for a diary that couldn't be read. */
-export function readyToExport(what: string): boolean {
+export function readyToExport(what: string): boolean | Promise<boolean> {
   if (unreadable) {
     notify(`Couldn't ${what}`, "Dimroom couldn't read your diary from this phone's storage, so there is nothing safe to export yet. Close Dimroom and open it again.");
     return false;
@@ -114,6 +114,16 @@ export function readyToExport(what: string): boolean {
   if (pending.size && !retryPending()) {
     notify(`Couldn't ${what}`, "Your latest changes aren't saved on this phone yet (its storage may be full), so nothing was exported. Free some space and try again.");
     return false;
+  }
+  const n = raw.repairs?.() ?? 0;
+  if (n) {
+    const reason = `Dimroom couldn't read ${n} saved ${n === 1 ? 'detail' : 'details'}.`;
+    if (!data.entries.length && !data.doses.length && !data.medicines.length) {
+      notify(`Couldn't ${what}`, reason);
+      return false;
+    }
+    const snapshot = data;
+    return confirm('Some details are missing', reason, 'Continue').then(ok => ok && snapshot === data && !pending.size && !unreadable);
   }
   return true;
 }
@@ -144,7 +154,7 @@ const starterTags = (): Tag[] => [
   ...SEED_TRIGGERS.map((label, i) => ({ id: newId() + 's' + i, type: 'trigger' as const, label, hidden: false, sort: i })),
 ];
 function seedIfNew() {
-  if (unreadable || data.tags.length > 0) return;
+  if (unreadable || data.tags.length > 0 || raw.repairs?.()) return;
   const tags = starterTags();
   together(() => tags.forEach(t => db.put('tag', t)));
   commit({ tags });

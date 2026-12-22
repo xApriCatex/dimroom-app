@@ -52,3 +52,17 @@ test('rule 41e and 41g: the question counts the diary as it is now, and says how
   expect(msg).toContain('(2 entries)');
   expect(msg).toContain("6 missing details are filled in with Dimroom's usual value."); // hidden and sort on the tag, 4 settings
 });
+
+test('43hk: stop waiting, pick again and ignore the old file', async () => {
+  let finish!: (s: string) => void;
+  mockPick.mockReset().mockImplementationOnce(() => new Promise(r => { finish = r; })).mockResolvedValue(null);
+  mockConfirm.mockClear();
+  const s = await render(<Settings />);
+  await fireEvent.press(s.getByText('Restore from a backup file'));
+  await fireEvent.press(s.getByText('Stop waiting for the backup file'));
+  await fireEvent.press(s.getByText('Restore from a backup file'));
+  expect(mockPick).toHaveBeenCalledTimes(2);
+  finish(backup);
+  await Promise.resolve();
+  expect(mockConfirm).not.toHaveBeenCalled();
+});

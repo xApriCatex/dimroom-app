@@ -181,8 +181,12 @@ export function clearFiles() {
 }
 
 /** Lets the user pick a backup file; returns its text, or null if they cancelled. */
-export async function pickText(): Promise<string | null> {
+export async function pickText(current = () => true): Promise<string | null> {
   const r = await DocumentPicker.getDocumentAsync({ type: ['application/json', 'public.json', '*/*'], copyToCacheDirectory: true });
   if (r.canceled || !r.assets?.[0]) return null;
-  return new File(r.assets[0].uri).textSync();
+  const copy = new File(r.assets[0].uri);
+  try { return current() ? await copy.text() : null; }
+  finally {
+    if (copy.uri.startsWith(Paths.cache.uri.replace(/\/?$/, '/'))) void discard(copy);
+  }
 }

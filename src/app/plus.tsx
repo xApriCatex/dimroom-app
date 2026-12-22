@@ -68,10 +68,11 @@ export default function Plus() {
         <Muted style={{ textAlign: 'center' }}>Getting prices from the App Store…</Muted>
       ) : (
         p.offers.map((o, i) => (
-          <Button key={o.id} big={i === 0} kind={i === 0 ? 'primary' : 'quiet'} label={`${o.price} ${PERIOD[o.id]}`} busy={p.busy}
+          <Button key={o.id} big={i === 0} kind={i === 0 ? 'primary' : 'quiet'} label={`${o.price} ${PERIOD[o.id]}`} busy={p.busy || p.waiting}
             hint={`Subscribe to Dimroom Plus for ${o.price} ${PERIOD[o.id]}`} onPress={() => buyPlus(o.id)} />
         ))
       )}
+      {p.waiting && <Muted style={{ textAlign: 'center' }}>Waiting for your family to approve the purchase.</Muted>}
       {p.busy && <Muted style={{ textAlign: 'center' }}>Waiting for the App Store…</Muted>}
       {p.error && (
         <>

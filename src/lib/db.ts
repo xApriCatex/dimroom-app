@@ -6,21 +6,22 @@ const KEY = 'dimroom.v2';
 
 // Nothing stored yet is a new, empty diary. Something stored that can't be read is NOT: it throws, so the store keeps
 // saving off instead of writing an empty diary over it (rule 41a).
-let fixed = 0;
+const lists = ['entries', 'medicines', 'doses', 'tags'] as const;
+let missing: (typeof lists[number])[] = [];
 /** Lists missing from the stored diary and filled in as empty on the last load (rule 41g). */
-export const repairs = () => fixed;
+export const repairs = () => missing.length;
 
 function read(): Data {
   return decode(globalThis.localStorage?.getItem(KEY) ?? null);
 }
 
 function decode(text: string | null): Data {
+  missing = [];
   if (text === null) return { entries: [], medicines: [], doses: [], tags: [], settings: { ...DEFAULT_SETTINGS } };
   const d = JSON.parse(text);
-  const lists = ['entries', 'medicines', 'doses', 'tags'] as const;
   if (!d || typeof d !== 'object' || lists.some(k => d[k] !== undefined && !Array.isArray(d[k]))) throw new Error('damaged diary');
   const settings = d.settings && typeof d.settings === 'object' ? d.settings : {};
-  fixed = lists.filter(k => d[k] === undefined).length;
+  missing = lists.filter(k => d[k] === undefined);
   return { entries: d.entries ?? [], medicines: d.medicines ?? [], doses: d.doses ?? [], tags: d.tags ?? [], settings: { ...DEFAULT_SETTINGS, ...settings } };
 }
 
@@ -53,7 +54,17 @@ export function putSetting(key: string, value: unknown) {
 
 /** Several changes as one write: all of them are stored, or (the write refused) none. */
 export function batch(ops: WriteOp[]) {
-  write(applyWrites(read(), ops));
+  const next = applyWrites(read(), ops);
+  if (!missing.length) return write(next);
+  const target = storage();
+  const original = target.getItem(KEY)!;
+  const left = missing.filter(k => !next[k].length);
+  // Keep absent lists absent across unrelated edits and restarts.
+  const saved: Partial<Data> = { ...next };
+  for (const k of left) delete saved[k];
+  target.setItem(`${KEY}.damaged.${newId()}`, original);
+  target.setItem(KEY, JSON.stringify(saved));
+  missing = left;
 }
 
 const META = 'dimroom.meta.';
@@ -86,5 +97,10 @@ export function replaceAll(d: Data, resetDamaged = false) {
       kept.forEach(k => target.removeItem(k));
     }
   }
+  if (missing.length) {
+    const original = storage().getItem(KEY);
+    if (original !== null) storage().setItem(`${KEY}.damaged.${newId()}`, original);
+  }
   write(d);
+  missing = [];
 }

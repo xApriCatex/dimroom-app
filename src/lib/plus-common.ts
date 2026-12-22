@@ -10,6 +10,7 @@ export type PlusState = {
   offers: { id: string; price: string }[];
   loadingOffers: boolean;
   busy: boolean;
+  waiting?: boolean;
   /** Prices or a purchase could not get through. */
   error: string | null;
   /** The subscription itself could not be checked, kept apart from price errors so loading prices never clears it. */

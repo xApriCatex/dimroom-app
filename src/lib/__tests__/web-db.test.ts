@@ -80,3 +80,13 @@ test('rule 41g: lists missing from the stored diary are filled in as empty and c
   web.loadAll();
   expect(web.repairs()).toBe(0);
 });
+
+test('43hn: saving a setting preserves the original missing list and its count', () => {
+  const original = '{"entries":[],"tags":[],"doses":[]}';
+  box.set(KEY, original);
+  web.loadAll();
+  web.putSetting('dailyMode', true);
+  expect([...box.values()]).toContain(original);
+  web.loadAll();
+  expect(web.repairs()).toBe(1);
+});
