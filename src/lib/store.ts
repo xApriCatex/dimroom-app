@@ -197,7 +197,7 @@ export function retryRead(): boolean {
   recovered.entries = [...recovered.entries].sort(byStart);
   recovered.medicines = [...recovered.medicines].sort((a, b) => a.sort - b.sort);
   recovered.tags = [...recovered.tags].sort((a, b) => a.sort - b.sort);
-  repairsToTell = raw.repairs?.() ?? 0;
+  repairsToTell = unreadNow();
   flush();
   commit(recovered);
   seedIfNew();
@@ -207,13 +207,14 @@ export function retryRead(): boolean {
 AppState.addEventListener?.('change', s => { if (s === 'active') { if (unreadable) retryRead(); else retryPending(); } });
 
 // Damaged details read back as their defaults are said once a screen is showing, with how many (rule 41g).
-let repairsToTell = unreadable ? 0 : raw.repairs?.() ?? 0;
+function unreadNow(): number { return (raw as { unread?: () => number }).unread?.() ?? raw.repairs?.() ?? 0; }
+let repairsToTell = unreadable ? 0 : unreadNow();
 export const repairsOnLoad = () => repairsToTell;
 function tellRepairs() {
   if (!repairsToTell) return;
   const n = repairsToTell;
   repairsToTell = 0;
-  setTimeout(() => notify('Some details were repaired', `${n} ${n === 1 ? 'detail' : 'details'} in your diary couldn't be read and ${n === 1 ? 'was' : 'were'} set to the usual value (an empty list, or the usual setting). Everything else is as saved.`), 0);
+  setTimeout(() => notify('Some details were repaired', `${n} ${n === 1 ? 'detail' : 'details'} in your diary couldn't be read and ${n === 1 ? 'was' : 'were'} left out or set to the usual value (an empty list, or the usual setting). Everything else is as saved.`), 0);
 }
 function subscribe(l: () => void) {
   tellRepairs();

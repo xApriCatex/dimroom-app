@@ -164,7 +164,12 @@ test('43hk: giving up on a PDF cancels its permission to share and frees the but
   await fireEvent.press(r.getByText('Create and share PDF'));
   await waitFor(() => expect(mockShare).toHaveBeenCalledTimes(1));
   const allowed = mockShare.mock.calls[0][2] as () => boolean;
+  await fireEvent.press(r.getByText('Stop waiting for the PDF')); // the second half of a double tap
+  expect(allowed()).toBe(true);
+  const later = performance.now() + 2000;
+  const clock = jest.spyOn(performance, 'now').mockImplementation(() => later);
   await fireEvent.press(r.getByText('Stop waiting for the PDF'));
+  clock.mockRestore();
   expect(allowed()).toBe(false);
   expect(r.getByText('Create and share PDF')).toBeTruthy();
 });

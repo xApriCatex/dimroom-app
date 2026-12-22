@@ -294,7 +294,7 @@ describe('Dimroom Plus', () => {
     kit.requestPurchase.mockImplementation(async () => { throw Object.assign(new Error('sheet'), { code: 'unknown' }); });
     await plus.buyPlus(YEAR);
     await plus.loadOffers(); // the paywall came back into view
-    expect(peek().error).toMatch(/couldn't start the purchase/);
+    expect(peek().error).toMatch(/^The purchase didn't go through/);
   });
 
   test('H8: prices are fetched again on return; a withdrawn plan is no longer offered or bought', async () => {
@@ -324,7 +324,7 @@ describe('Dimroom Plus', () => {
     await plus.startPlus();
     kit.requestPurchase.mockImplementation(async () => { throw Object.assign(new Error('sheet'), { code: 'unknown' }); });
     await plus.buyPlus(YEAR);
-    expect(peek()).toMatchObject({ busy: false, error: expect.stringMatching(/couldn't start the purchase/) });
+    expect(peek()).toMatchObject({ busy: false, error: expect.stringMatching(/^The purchase didn't go through/) });
     kit.requestPurchase.mockImplementation(async () => { throw Object.assign(new Error('cancel'), { code: 'user-cancelled' }); });
     await plus.buyPlus(YEAR);
     expect(peek()).toMatchObject({ busy: false, error: null });

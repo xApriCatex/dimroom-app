@@ -100,7 +100,7 @@ export function replaceAll(d: Data, resetDamaged = false) {
       kept.forEach(k => target.removeItem(k));
     }
   }
-  if (missing.length) {
+  if (missing.length && !resetDamaged) { // Delete everything keeps no original either (42i)
     const original = storage().getItem(KEY);
     if (original !== null) storage().setItem(`${KEY}.damaged.${newId()}`, original);
   }

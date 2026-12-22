@@ -16,6 +16,7 @@ export default function Report() {
   const readOff = useSavingIsOff();
   const now = useNow(60_000);
   const job = useRef(0);
+  const since = useRef(0); // when the PDF was asked for: the second half of a double tap is not "stop waiting"
   const [busy, setBusy] = useState(false);
   const plus = usePlus().has;
   const months = d.settings.reportMonths;
@@ -24,6 +25,7 @@ export default function Report() {
   const make = async () => {
     if (busy || !plusNow()) return; // rule 41f: the report waits for the save and stops if it failed
     const mine = ++job.current;
+    since.current = performance.now();
     const allowed = () => job.current === mine && plusNow();
     setBusy(true);
     try {
@@ -72,7 +74,7 @@ export default function Report() {
       {plus ? (
         <Button label={busy ? 'Stop waiting for the PDF' : 'Create and share PDF'} big busy={busy} onPress={() => {
           if (!busy) void make();
-          else { job.current++; setBusy(false); }
+          else if (performance.now() - since.current > 1000) { job.current++; setBusy(false); }
         }} />
       ) : (
         <Button label="Get Plus to create the PDF" big onPress={() => router.push('/plus')} />

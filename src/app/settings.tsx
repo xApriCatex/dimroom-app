@@ -19,6 +19,7 @@ import { errorWords } from '@/lib/error-words';
 // count in the question is read when it is asked (rule 41e), and filled-in details are counted (rule 41g).
 let picking: object | null = null;
 let confirming = false;
+let pickingSince = 0; // the second half of a double tap on Restore is not "stop waiting"
 const watchers = new Set<() => void>();
 function watchPicker(fn: () => void) {
   watchers.add(fn);
@@ -26,6 +27,7 @@ function watchPicker(fn: () => void) {
 }
 function setPicker(next: object | null) {
   picking = next;
+  if (next) pickingSince = performance.now();
   watchers.forEach(fn => fn());
 }
 export async function restoreBackup() {
@@ -133,7 +135,7 @@ export default function Settings() {
         <Row label="Export as a spreadsheet" onPress={() => exportAs('export', () => toCsv(getData()), 'Dimroom export', 'text/csv')} />
         <Row label="Save a backup file" onPress={() => { void saveBackup(); }} />
         {waiting
-          ? <Row label="Stop waiting for the backup file" onPress={() => setPicker(null)} />
+          ? <Row label="Stop waiting for the backup file" onPress={() => { if (performance.now() - pickingSince > 1000) setPicker(null); }} />
           : <Row label="Restore from a backup file" onPress={() => { void restoreBackup(); }} />}
         <Row label="Delete everything" danger onPress={wipe} />
       </Group>

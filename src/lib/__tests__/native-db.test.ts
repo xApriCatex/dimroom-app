@@ -380,6 +380,25 @@ test('43hn: a damaged tag list survives a note edit and stays counted until repl
   raw.close();
 });
 
+test('42i, 43hn: Delete everything keeps no damaged original, and one kept aside is told about once (43ec)', () => {
+  const db = load();
+  db.replaceAll(diary());
+  const raw = fake().raw('dimroom.db');
+  raw.exec("UPDATE entry SET tags = 'broken ['");
+  const entry = db.loadAll().entries[0];
+  expect(db.unread()).toBe(1);
+  db.put('entry', { ...entry, notes: 'edited' });
+  const cold = load();
+  cold.loadAll();
+  expect(cold.unread()).toBe(0);
+  expect(cold.repairs()).toBe(1);
+  raw.exec("UPDATE entry SET tags = 'broken again ['");
+  cold.loadAll();
+  cold.replaceAll({ ...diary(), entries: [], doses: [] }, true);
+  expect(raw.prepare("SELECT count(*) AS n FROM meta WHERE key LIKE 'damaged:%' OR key LIKE 'missing:%'").get()).toEqual({ n: 0 });
+  raw.close();
+});
+
 test('43hs: entries and doses without readable times are counted once each', () => {
   const db = load();
   db.replaceAll(diary());

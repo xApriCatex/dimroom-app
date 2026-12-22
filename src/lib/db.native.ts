@@ -89,6 +89,8 @@ function scrub(d: SQLite.SQLiteDatabase, always: boolean) {
 const damaged = new Map<string, object>();
 const missing = new Set<string>();
 export const repairs = () => missing.size;
+/** Of those, the ones found at this start. One already kept aside was told about once, not at every start (43ec). */
+export const unread = () => damaged.size;
 function remember(key: string, row: object) {
   damaged.set(key, row);
   missing.add(key);
@@ -204,8 +206,9 @@ export function writePlusCopy(value: string) {
 function replaceRows(db: SQLite.SQLiteDatabase, d: Data, staged = false, wipe = false) {
   db.withTransactionSync(() => {
     if (!staged) {
+      // Delete everything means everything (42i): a damaged original is not kept either.
       if (wipe) db.runSync("DELETE FROM meta WHERE key LIKE 'damaged:%'");
-      for (const key of damaged.keys()) archive(db, key);
+      else for (const key of damaged.keys()) archive(db, key);
       db.runSync("DELETE FROM meta WHERE key LIKE 'missing:%'");
     }
     for (const t of Object.keys(TABLES) as TableName[]) db.runSync(`DELETE FROM ${t}`);

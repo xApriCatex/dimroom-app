@@ -386,7 +386,7 @@ export async function buyPlus(sku: string) {
     clearTimeout(timer);
     const cancelled = (e as { code?: unknown } | null)?.code === iap.ErrorCode.UserCancelled;
     buyFailed = !cancelled;
-    set({ busy: restoring, error: cancelled ? null : "The App Store couldn't start the purchase. Nothing was charged. Try again." });
+    set({ busy: restoring, error: cancelled ? null : purchaseWords(e, NO_STORE, BUY_FAILED) });
   } finally { openBuys--; }
 }
 

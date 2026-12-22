@@ -59,7 +59,11 @@ test('43hk: stop waiting, pick again and ignore the old file', async () => {
   mockConfirm.mockClear();
   const s = await render(<Settings />);
   await fireEvent.press(s.getByText('Restore from a backup file'));
+  await fireEvent.press(s.getByText('Stop waiting for the backup file')); // the second half of a double tap
+  const later = performance.now() + 2000;
+  const clock = jest.spyOn(performance, 'now').mockImplementation(() => later);
   await fireEvent.press(s.getByText('Stop waiting for the backup file'));
+  clock.mockRestore();
   await fireEvent.press(s.getByText('Restore from a backup file'));
   expect(mockPick).toHaveBeenCalledTimes(2);
   finish(backup);
