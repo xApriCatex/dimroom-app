@@ -1,14 +1,14 @@
 // Today: log a headache in two taps, or see and end the one that's running. Rate the day in daily mode.
 import { Redirect, router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect } from 'react';
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { EntryRow, fmtDay, fmtTime, openEntry } from '@/components/entry-row';
 import { Body, Button, Card, Chip, Chips, H2, HEADING_MAX, Muted, Screen, Stats } from '@/components/ui';
 import { dailyRating, dateKey, duration, medicineDays, monthSummary, ongoing } from '@/lib/model';
 import { plusNow, usePlus } from '@/lib/plus';
-import { askIfCalm, rateDue } from '@/lib/rate';
+import { askIfCalm, noteOver, rateDue } from '@/lib/rate';
 import { endAttack, getData, isSaved, rateToday, setSetting, undoDelete, updateEntry, useData, useNow, useRecentlyDeleted, useSavingIsOff, useUnsaved } from '@/lib/store';
 import { C, F, SEV, SEV_NAME, SEV_TEXT } from '@/theme';
 
@@ -25,17 +25,15 @@ export default function Today() {
   const deletedVersion = deleted?.version;
   const failing = unsaved.size > 0;
   useEffect(() => { if (deletedVersion && Platform.OS !== 'android') AccessibilityInfo.announceForAccessibility('Entry deleted. Undo is available.'); }, [deletedVersion]);
-  // Apple's rating prompt, only at a calm moment (src/lib/rate.ts); `due` changes only when a new count is reached.
-  const due = d.settings.onboarded && !off && !failing ? rateDue(d, now).join() : '';
-  const focused = useRef(false);
-  useFocusEffect(useCallback(() => { focused.current = true; return () => { focused.current = false; }; }, []));
-  useEffect(() => {
+  // Apple's rating prompt, only once a headache was just written down as over (src/lib/rate.ts), while Today is showing
+  // and everything is saved.
+  const due = d.settings.onboarded && !off && !failing ? rateDue(d).join() : '';
+  useFocusEffect(useCallback(() => {
     if (!due) return;
-    let live = true;
-    void askIfCalm(getData, asked => { try { setSetting('rateAsked', asked); return isSaved('setting:rateAsked'); } catch { return false; } },
-      Date.now, () => live && focused.current);
-    return () => { live = false; };
-  }, [due]);
+    let here = true;
+    void askIfCalm(getData, asked => { try { setSetting('rateAsked', asked); return isSaved('setting:rateAsked'); } catch { return false; } }, () => here);
+    return () => { here = false; };
+  }, [due]));
   // A diary that couldn't be read is not a new one (rule 43dc): the root shows could-not-open instead of setup.
   if (!d.settings.onboarded && !off) return <Redirect href="/welcome" />;
 
@@ -100,7 +98,7 @@ export default function Today() {
               <Chip key={s} flex label={SEV_NAME[s]} on={live.severity === s} bg={SEV[s]} color={SEV_TEXT[s]} onPress={() => updateEntry(live.id, { severity: s })} />
             ))}
           </Chips>
-          <Button label="My headache has stopped" big onPress={() => endAttack(live.id)} hint="Records the end time as now" />
+          <Button label="My headache has stopped" big onPress={() => { noteOver(live.id); endAttack(live.id); }} hint="Records the end time as now" />
           <Button label="Add medicine, symptoms or notes" kind="quiet" onPress={() => openEntry(live.id)} />
         </Card>
       ) : (
