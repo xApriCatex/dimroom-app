@@ -1,7 +1,7 @@
-// The rating prompt is asked only at a calm moment: no headache running, the last one over 6+ hours ago, at 3 and
-// 10 headaches, each once; nothing is asked if the "asked" mark could not be saved.
+// The rating prompt is asked only once a headache was just written down as over, with none running, at 1 and at 10
+// headaches, each once; nothing is asked if the "asked" mark could not be saved.
 import { DEFAULT_SETTINGS, type Data, type Entry } from '../model';
-import { askIfCalm, rateDue } from '../rate';
+import { askIfCalm, noteOver, rateDue } from '../rate';
 
 const mockAsked: number[] = [];
 jest.mock('expo-store-review', () => ({
@@ -19,53 +19,60 @@ const n = (k: number) => Array.from({ length: k }, (_, i) => attack(i));
 
 const settle = async (p: Promise<void>) => { await jest.advanceTimersByTimeAsync(2000); await p; };
 
-beforeEach(() => { mockAsked.length = 0; jest.useFakeTimers(); });
+beforeEach(() => { mockAsked.length = 0; jest.useFakeTimers(); noteOver('e0'); });
 afterEach(() => jest.useRealTimers());
 
-test('due at 3 and 10 headaches, once each', () => {
-  expect(rateDue(diary(n(2)), NOW)).toEqual([]);
-  expect(rateDue(diary(n(3)), NOW)).toEqual([3]);
-  expect(rateDue(diary(n(3), [3]), NOW)).toEqual([]);
-  expect(rateDue(diary(n(10), [3]), NOW)).toEqual([10]);
-  expect(rateDue(diary(n(12)), NOW)).toEqual([3, 10]); // a restored diary: both marked, one prompt
+test('due at 1 and 10 headaches, once each', () => {
+  expect(rateDue(diary([]))).toEqual([]);
+  expect(rateDue(diary(n(1)))).toEqual([1]);
+  expect(rateDue(diary(n(9), [1]))).toEqual([]);
+  expect(rateDue(diary(n(10), [1]))).toEqual([10]);
+  expect(rateDue(diary(n(12)))).toEqual([1, 10]); // a restored diary: both marked, one prompt
+  expect(rateDue(diary(n(12), [1, 10]))).toEqual([]);
 });
 
-test('never mid-attack or soon after one', () => {
-  expect(rateDue(diary([...n(3), attack(9, null)]), NOW)).toEqual([]);
-  expect(rateDue(diary([...n(2), attack(9, NOW - 2 * H)]), NOW)).toEqual([]);
-  expect(rateDue(diary([...n(2), attack(9, NOW - 7 * H)]), NOW)).toEqual([3]);
+test('someone the older version asked at 3 (and 10) is not asked again at the first', () => {
+  expect(rateDue(diary(n(3), [3]))).toEqual([]);
+  expect(rateDue(diary(n(10), [3]))).toEqual([10]);
+  expect(rateDue(diary(n(30), [3, 10]))).toEqual([]);
+});
+
+test('only when one was just written down as over, and never with one running', () => {
+  noteOver('gone'); // written down, then deleted
+  expect(rateDue(diary(n(5)))).toEqual([]);
+  noteOver('e0');
+  expect(rateDue(diary([...n(3), attack(9, null)]))).toEqual([]);
+  noteOver('e9'); // reopened with "It hasn't stopped yet"
+  expect(rateDue(diary([...n(3), attack(9, null)]))).toEqual([]);
 });
 
 test('daily ratings do not count as headaches', () => {
   const days = [0, 1, 2].map(i => ({ ...attack(i), kind: 'day', day: '2026-11-0' + (i + 1) } as unknown as Entry));
-  expect(rateDue(diary(days), NOW)).toEqual([]);
+  expect(rateDue(diary(days))).toEqual([]);
 });
 
 test('a damaged "asked" setting is treated as nothing asked, not a crash', () => {
   const d = diary(n(3));
   (d.settings as unknown as Record<string, unknown>).rateAsked = 'oops';
-  expect(rateDue(d, NOW)).toEqual([3]);
+  expect(rateDue(d)).toEqual([1]);
 });
 
 test('marks first, then asks; asks nothing when the mark is not saved', async () => {
   const saved: number[][] = [];
-  await settle(askIfCalm(() => diary(n(12)), a => { saved.push(a); return true; }, () => NOW));
-  expect(saved).toEqual([[3, 10]]);
-  expect(mockAsked).toEqual([1]);
-  mockAsked.length = 0;
-  await settle(askIfCalm(() => diary(n(3)), () => false, () => NOW));
+  await settle(askIfCalm(() => diary(n(3)), () => false));
   expect(mockAsked).toEqual([]);
+  await settle(askIfCalm(() => diary(n(12)), a => { saved.push(a); expect(mockAsked).toEqual([]); return true; }));
+  expect(saved).toEqual([[1, 10]]);
+  expect(mockAsked).toEqual([1]);
 });
 
 test('rechecks after the wait: a headache logged meanwhile, or leaving Today, cancels it', async () => {
   const saved: number[][] = [];
   let d = diary(n(3));
-  const p = settle(askIfCalm(() => d, a => { saved.push(a); return true; }, () => NOW));
+  const p = settle(askIfCalm(() => d, a => { saved.push(a); return true; }));
   d = diary([...n(3), attack(9, null)]);
   await p;
-  expect(saved).toEqual([]);
-  expect(mockAsked).toEqual([]);
-  await settle(askIfCalm(() => diary(n(3)), a => { saved.push(a); return true; }, () => NOW, () => false));
+  await settle(askIfCalm(() => diary(n(3)), a => { saved.push(a); return true; }, () => false));
   expect(saved).toEqual([]);
   expect(mockAsked).toEqual([]);
 });

@@ -3,7 +3,7 @@
 // length, lose the running attack, drop it from its day, or ask for a rating mid-attack. These guard behaviour that
 // was already right when the pass was run (2026-11-16).
 import { dateKey, daysTouched, duration, ongoing } from '../model';
-import { rateDue } from '../rate';
+import { noteOver, rateDue } from '../rate';
 
 jest.mock('expo-sqlite', () => require('../../../test-support/fake-expo-sqlite'));
 
@@ -41,9 +41,10 @@ test('clock moved back three days while an attack runs: still running, still on 
   expect(ongoing(d.entries)?.id).toBe(live.id);
   expect(duration(back - live.startAt)).toBe('under a minute'); // Today's "so far" never reads negative
   expect(daysTouched(d.entries.find(e => e.id === live.id)!, back)).toEqual([dateKey(started)]);
-  // Three finished headaches, all long over even on the moved clock: without the running one the prompt would be due...
-  expect(rateDue({ ...d, entries: d.entries.filter(e => e.id !== live.id) }, back)).toEqual([3]);
-  expect(rateDue(d, back)).toEqual([]); // ...but one is running: no rating prompt
+  // One of the three finished headaches just written down as over: without the running one the prompt would be due...
+  noteOver(d.entries.find(e => e.id !== live.id)!.id);
+  expect(rateDue({ ...d, entries: d.entries.filter(e => e.id !== live.id) })).toEqual([1]);
+  expect(rateDue(d)).toEqual([]); // ...but one is running: no rating prompt
 
   s.endAttack(live.id); // tapped "it stopped" on the moved clock
   const ended = s.getData().entries.find(e => e.id === live.id)!;

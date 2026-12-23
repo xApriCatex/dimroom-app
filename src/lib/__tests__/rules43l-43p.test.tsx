@@ -7,7 +7,7 @@ import { AppState } from 'react-native';
 
 import { readBackup, toBackup } from '../backup';
 import { DEFAULT_SETTINGS, type Data, type Entry, readLimit } from '../model';
-import { askIfCalm } from '../rate';
+import { askIfCalm, noteOver } from '../rate';
 
 const mockAsked: number[] = [];
 jest.mock('expo-store-review', () => ({ isAvailableAsync: async () => true, requestReview: async () => { mockAsked.push(1); } }));
@@ -28,7 +28,8 @@ describe('43l: outward steps are checked at the moment of acting', () => {
     mockAsked.length = 0;
     const saved: number[][] = [];
     jest.replaceProperty(AppState, 'currentState', 'background');
-    const p = askIfCalm(() => diary(headaches(3)), a => { saved.push(a); return true; }, () => NOW);
+    noteOver('e0');
+    const p = askIfCalm(() => diary(headaches(3)), a => { saved.push(a); return true; });
     await jest.advanceTimersByTimeAsync(2000);
     await p;
     expect(mockAsked).toEqual([]);
