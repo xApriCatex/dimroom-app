@@ -15,9 +15,8 @@ jest.mock('expo-store-review', () => ({ isAvailableAsync: async () => true, requ
 jest.mock('../db', () => ({
   loadAll: () => ({ entries: mockStart, medicines: [], doses: [], tags: [{ id: 't', type: 'symptom', label: 'Aura', hidden: false, sort: 0 }],
     settings: { onboarded: true, dailyMode: false, haptics: false, reportNotes: '', reportMonths: 3, rateAsked: mockRateAsked } }),
-  put: () => { if (mockFailWrites) throw new Error('database or disk is full'); },
-  del: () => {}, batch: (f: () => void) => { if (mockFailWrites) throw new Error('full'); f(); }, putSetting: () => { if (mockFailWrites) throw new Error('full'); },
-  replaceAll: () => {}, repairs: () => 0,
+  put: () => {}, del: () => {}, putSetting: () => {}, replaceAll: () => {}, repairs: () => 0,
+  batch: () => { if (mockFailWrites) throw new Error('database or disk is full'); },
 }));
 // useFocusEffect as the phone runs it: the effect runs while the screen is showing, and is undone when it is left.
 jest.mock('expo-router', () => ({
