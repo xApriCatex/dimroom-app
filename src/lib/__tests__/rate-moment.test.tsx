@@ -147,7 +147,7 @@ test('a past headache added on the Calendar, or one ended on its own page, count
       const s = await render(<Calendar />);
       await fireEvent.press(s.getByText('Add a headache on this day'));
     } else {
-      mockParams.id = store.startAttack(2).id;
+      await act(async () => { mockParams.id = store.startAttack(2).id; });
       const s = await render(<EntryScreen />);
       await fireEvent.press(s.getByText('It stopped just now'));
     }
