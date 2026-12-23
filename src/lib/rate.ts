@@ -18,6 +18,8 @@ const isOver = (e: Entry | undefined) => e?.kind === 'attack' && typeof e.endAt 
 let over: string | null = null;
 /** Call when the person says a headache has ended, or adds one that already has. */
 export function noteOver(id: string): void { over = id; }
+/** Call when the next headache has begun, or something could not be saved: the one before is no reason to ask any more. */
+export function forgetOver(): void { over = null; }
 
 /** The counts not yet asked at that are due now (empty when a headache is running, or none was just written down as over). */
 export function rateDue(d: Data): number[] {

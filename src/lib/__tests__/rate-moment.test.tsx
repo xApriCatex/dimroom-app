@@ -8,7 +8,7 @@ import Calendar from '../../app/(tabs)/calendar';
 import Today from '../../app/(tabs)/index';
 import EntryScreen from '../../app/entry/[id]';
 import type { Data, Entry } from '../model';
-import { noteOver } from '../rate';
+import { forgetOver } from '../rate';
 import * as store from '../store';
 
 const HOUR = 3_600_000;
@@ -44,7 +44,7 @@ const past = (k: number) => Array.from({ length: k }, (_, i) => attack(i, Date.n
 
 /** The app as just opened on a phone that holds these headaches: nothing written down as over in this run yet. */
 function open(entries: Entry[], rateAsked?: number[]) {
-  noteOver('');
+  forgetOver();
   const settings: Data['settings'] = { ...store.getData().settings, onboarded: true, dailyMode: false, haptics: false, reportNotes: '', reportMonths: 3, rateAsked };
   expect(store.replaceAllData({ entries, medicines: [], doses: [], tags: [{ id: 't', type: 'symptom', label: 'Aura', hidden: false, sort: 0 }], settings })).toBe(true);
 }
@@ -118,6 +118,18 @@ test('a headache that begins during the wait cancels it', async () => {
   await fireEvent.press(s.getByText('My headache has stopped'));
   await later(700);
   await act(async () => { store.startAttack(3); });
+  await later(10_000);
+  expect(mockAsked.n).toBe(0);
+});
+
+test('the next headache begun and then deleted does not bring the one before back', async () => {
+  open([]);
+  const s = await render(<Today />);
+  await act(async () => { store.startAttack(2); });
+  await fireEvent.press(s.getByText('My headache has stopped'));
+  await later(700);
+  await act(async () => { mockParams.id = store.startAttack(3).id; });
+  await act(async () => { store.removeEntry(mockParams.id); });
   await later(10_000);
   expect(mockAsked.n).toBe(0);
 });

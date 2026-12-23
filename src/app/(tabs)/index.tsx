@@ -8,7 +8,7 @@ import { EntryRow, fmtDay, fmtTime, openEntry } from '@/components/entry-row';
 import { Body, Button, Card, Chip, Chips, H2, HEADING_MAX, Muted, Screen, Stats } from '@/components/ui';
 import { dailyRating, dateKey, duration, medicineDays, monthSummary, ongoing } from '@/lib/model';
 import { plusNow, usePlus } from '@/lib/plus';
-import { askIfCalm, noteOver, rateDue } from '@/lib/rate';
+import { askIfCalm, forgetOver, noteOver, rateDue } from '@/lib/rate';
 import { endAttack, getData, isSaved, rateToday, setSetting, undoDelete, updateEntry, useData, useNow, useRecentlyDeleted, useSavingIsOff, useUnsaved } from '@/lib/store';
 import { C, F, SEV, SEV_NAME, SEV_TEXT } from '@/theme';
 
@@ -27,7 +27,9 @@ export default function Today() {
   useEffect(() => { if (deletedVersion && Platform.OS !== 'android') AccessibilityInfo.announceForAccessibility('Entry deleted. Undo is available.'); }, [deletedVersion]);
   // Apple's rating prompt, only once a headache was just written down as over (src/lib/rate.ts), while Today is showing
   // and everything is saved.
-  const due = d.settings.onboarded && !off && !failing ? rateDue(d).join() : '';
+  const spoilt = off || failing || !!ongoing(d.entries);
+  useEffect(() => { if (spoilt) forgetOver(); }, [spoilt]);
+  const due = d.settings.onboarded && !spoilt ? rateDue(d).join() : '';
   useFocusEffect(useCallback(() => {
     if (!due) return;
     let here = true;
