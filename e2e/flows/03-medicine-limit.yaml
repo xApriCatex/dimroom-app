@@ -4,7 +4,8 @@
 appId: app.dimroom
 name: Medicine limit saved, its count on Today is Plus
 ---
-- launchApp
+- launchApp:
+    stopApp: false
 # In the upgrade run this is the first launch of the new build over the old one (run.sh switches before 03): the first-
 # launch wait (43gt), and Apple's sign-in box cancelled as a person without the account would.
 - repeat:

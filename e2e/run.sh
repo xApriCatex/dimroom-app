@@ -168,6 +168,36 @@ DIARY=(--query "select * from entry order by id" --query "select * from dose ord
 python3 "$HERE/check_same.py" --selftest || { echo "ROBOT RUN FAILED: check_same.py misjudged its samples"; exit 1; }
 python3 "$HERE/check_plus.py" --selftest || { echo "ROBOT RUN FAILED: check_plus.py misjudged its samples"; exit 1; }
 python3 "$HERE/scan_log.py" --selftest || { echo "ROBOT RUN FAILED: scan_log.py misjudged its samples"; exit 1; }
+# So is the rule on running a failed flow again, with cases that must not be repeated.
+python3 "$HERE/retry_rule.py" --selftest || { echo "ROBOT RUN FAILED: retry_rule.py misjudged its samples"; exit 1; }
+
+# The Mac closes the app between flows, never the robot's own close, which can take its driver down (43ge): run 51540178232 lost
+# the phone that way, 60 seconds into the first step of 02 and of 05. From Stitchgrain, like the helpers below.
+close_app() {
+  xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
+  for _ in $(seq 1 20); do pgrep -f "\.app/$NAME\$" >/dev/null || return 0; sleep 0.5; done
+  echo "FAILED: the app was still running 10 s after it was closed"; return 1
+}
+# Maestro's helper on the phone never answered at all: its log ends still asking whether it is there, no step ever ran.
+driver_never_started() {
+  local L; L="$(find "$OUT/$F" -name maestro.log 2>/dev/null | head -1)"
+  [ -n "$L" ] && tail -3 "$L" | grep -q "XCUITest driver status check"
+}
+# A crash report written since this run began, or a crash the robot was told of: then the failure is the app's (43gd).
+crashed() {
+  sleep 5
+  [ -n "$(find "$HOME/Library/Logs/DiagnosticReports" -type f -newer "$OUT/.started" -iname "*$NAME*" 2>/dev/null)" ] ||
+    grep -rqsi -e "App crashed" -e "crashed or stopped" "$OUT/$F"
+}
+booted() { xcrun simctl list devices | grep "$UDID" | grep -q "(Booted)"; }
+# The robot's driver dying: unreachable, a device question unanswered (run 46106855479), or hung.
+driver_died() {
+  [ -f "$OUT/.hung" ] || grep -rqs -e "DeviceUnreachableException" -e "Device became unreachable" -e "IOSDriverTimeoutException" \
+    -e "iOS driver not ready in time" -e "/deviceInfo failed" "$OUT/$F" "$OUT/$F.console"
+}
+# The picture of the phone taken at the failure was read and shows more than a plain colour.
+content() { python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import check_shots as c; sys.exit(0 if c.ink(sys.argv[2]) >= c.FLOOR else 1)' "$HERE" "$OUT/$F-at-failure.png" 2>/dev/null; }
+yn() { if "$@" >/dev/null; then echo yes; else echo no; fi; }
 
 # The flows, in order (APP-CHECKLIST 43ag): every one must exist and run, and a flow file not in this list fails.
 FLOWS="01-first-run 02-log-headache 03-medicine-limit 04-plus-locked 05-after-restart 06-headache-now 07-past-headache 08-time-settled"
@@ -196,30 +226,36 @@ for F in $FLOWS; do
   echo "==== $F ===="
   if [ ! -f "$FLOW" ]; then echo "FAILED: flow $F.yaml is missing"; FAILED=1; continue; fi
   DAY0="$(date +%F)"  # the date when the flow began; DAY1 below, when it ended (the simulator keeps the Mac's clock)
-  robot 1200 --device "$UDID" test "$FLOW" \
-    --test-output-dir="$OUT/$F" --debug-output="$OUT/$F/debug" --flatten-debug-output \
-    --format=JUNIT --output="$OUT/$F.xml" 2>&1 | tee "$OUT/$F.console"
-  CODE=${PIPESTATUS[0]}  # the console is kept: a driver that never starts leaves its words only there
+  VERDICT=fail
+  for TRY in 1 2; do
+    close_app || { CODE=1; VERDICT=fail; break; }
+    robot 1200 --device "$UDID" test "$FLOW" \
+      --test-output-dir="$OUT/$F" --debug-output="$OUT/$F/debug" --flatten-debug-output \
+      --format=JUNIT --output="$OUT/$F.xml" 2>&1 | tee "$OUT/$F.console"
+    CODE=${PIPESTATUS[0]}  # the console is kept: a driver that never starts leaves its words only there
+    [ $CODE -ne 0 ] || break
+    rm -f "$OUT/$F-at-failure.png"  # never an earlier try's picture: no picture proves nothing
+    xcrun simctl io "$UDID" screenshot "$OUT/$F-at-failure.png" >/dev/null 2>&1 || true
+    # Whose fault: retry_rule.py says "again" (this flow once more), "rerun" (the whole run, from a wiped phone) or "fail".
+    VERDICT="$(python3 "$HERE/retry_rule.py" try=$TRY earlier_failure=$FAILED crashed=$(yn crashed) booted=$(yn booted) \
+      driver_died=$(yn driver_died) never_started=$(yn driver_never_started) \
+      blank=$(yn python3 "$HERE/blank_view.py" "$OUT/$F") content=$(yn content) untouched=$(yn python3 "$HERE/nothing_done.py" "$OUT/$F"))"
+    echo "Verdict on $F: $VERDICT"
+    [ "$VERDICT" = again ] || break
+    echo "ROBOT DRIVER DIED before $F had done anything (the phone is still up): running $F once more; first try kept in $F-driver-died"
+    mv "$OUT/$F-at-failure.png" "$OUT/$F-driver-died-at-failure.png" 2>/dev/null
+    mv "$OUT/$F" "$OUT/$F-driver-died"; mv "$OUT/$F.xml" "$OUT/$F-driver-died.xml" 2>/dev/null
+  done
   DAY1="$(date +%F)"
   if [ $CODE -ne 0 ]; then
     FAILED=1
     echo "FAILED: $F (exit $CODE)."
-    # The simulated phone shutting itself down mid-flow is the Mac's fault, not the app's (APP-CHECKLIST 43fl):
+    # The simulated phone or the robot's driver dying mid-flow is the Mac's fault, not the app's (APP-CHECKLIST 43fl):
     # exit 75 so the workflow may start once more from a wiped phone. Every other failure stays a failure.
-    # The robot's driver dying counts too: unreachable, a device question unanswered (run 46106855479), or hung.
-    if ! xcrun simctl list devices | grep "$UDID" | grep -q "(Booted)" || [ -f "$OUT/.hung" ] ||
-       { grep -rqs -e "DeviceUnreachableException" -e "Device became unreachable" -e "IOSDriverTimeoutException" -e "iOS driver not ready in time" -e "/deviceInfo failed" "$OUT/$F" "$OUT/$F.console" || python3 "$HERE/blank_view.py" "$OUT/$F"; }; then
-      # ...unless the app itself left a crash report or said it crashed: that is the app's fault, never retried (43gd).
-      sleep 5
-      if find "$HOME/Library/Logs/DiagnosticReports" -type f -newer "$OUT/.started" -iname "*$NAME*" 2>/dev/null | grep -q . ||
-         grep -rqsi -e "App crashed" -e "crashed or stopped" "$OUT/$F"; then
-        echo "The app left a crash report or crashed during $F: not retried (APP-CHECKLIST 43gd)."
-        exit 1
-      fi
+    if [ "$VERDICT" = rerun ]; then
       echo "SIMULATOR DIED during $F: the phone or the robot's driver on it stopped answering, so this run proves nothing either way."
       exit 75
     fi
-    xcrun simctl io "$UDID" screenshot "$OUT/$F-at-failure.png" >/dev/null 2>&1 || true
     python3 "$HERE/failure_report.py" "$OUT/$F" "$UDID" || true
     PID="$(pgrep -f "\.app/$NAME\$" | head -1)"
     if [ -n "$PID" ]; then

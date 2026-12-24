@@ -3,8 +3,8 @@
 appId: app.dimroom
 name: The diary survives a restart
 ---
-- stopApp
-- launchApp
+- launchApp:
+    stopApp: false
 - extendedWaitUntil:
     visible: "Log a headache"
     timeout: 60000

@@ -7,6 +7,7 @@ name: First run with a headache now
 ---
 - launchApp:
     clearState: true
+    stopApp: false
     clearKeychain: true
 # The first launch after an install (43gt).
 - extendedWaitUntil:

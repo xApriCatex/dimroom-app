@@ -3,7 +3,8 @@
 appId: app.dimroom
 name: Plus locked without the App Store, free parts still work
 ---
-- launchApp
+- launchApp:
+    stopApp: false
 - repeat:
     while:
       visible: "(Sign in to Apple.Account|You must enter both your Apple.Account and password\\.)"

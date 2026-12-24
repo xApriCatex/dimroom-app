@@ -5,7 +5,8 @@
 appId: app.dimroom
 name: A guessed time settled later, from Recent
 ---
-- launchApp
+- launchApp:
+    stopApp: false
 - extendedWaitUntil:
     visible: "Log a headache"
     timeout: 60000
