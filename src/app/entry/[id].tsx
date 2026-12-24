@@ -7,10 +7,10 @@ import { confirm, notify } from '@/components/confirm';
 import { fmtDay } from '@/components/entry-row';
 import { TimeField } from '@/components/time-field';
 import { Body, Button, Card, Chip, Chips, Field, H2, HEADING_MAX, Muted, NotFound, Screen } from '@/components/ui';
+import { stopHeadache } from '@/lib/just-over';
 import { dateKey, duration, entryDayMs, menuLabels, noonOf, ongoing, RELIEF_NAME, type Entry, type Relief } from '@/lib/model';
-import { noteOver } from '@/lib/rate';
 import {
-  addDose, endAttack, removeDose, removeEntry, saveMedicine, together, toggleTag, updateDose, updateEntry, useData, useNow, useSavingIsOff,
+  addDose, removeDose, removeEntry, saveMedicine, together, toggleTag, updateDose, updateEntry, useData, useNow, useSavingIsOff,
 } from '@/lib/store';
 import { C, F, SEV, SEV_NAME, SEV_TEXT } from '@/theme';
 
@@ -75,7 +75,7 @@ export default function EntryScreen() {
           {e.endAt === null ? (
             <>
               <Muted>Still going · {duration(now - e.startAt)} so far</Muted>
-              <Button label="It stopped just now" onPress={() => { noteOver(e.id); endAttack(e.id); }} />
+              <Button label="It stopped just now" onPress={() => stopHeadache(e.id)} />
             </>
           ) : (
             <>

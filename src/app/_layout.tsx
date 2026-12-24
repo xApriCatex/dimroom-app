@@ -37,6 +37,11 @@ export default function RootLayout() {
           options={{ presentation: 'formSheet', sheetAllowedDetents: [0.62], sheetGrabberVisible: true, sheetCornerRadius: 24,
             contentStyle: { backgroundColor: C.card } }}
         />
+        <Stack.Screen
+          name="past"
+          options={{ presentation: 'formSheet', sheetAllowedDetents: [0.62], sheetGrabberVisible: true, sheetCornerRadius: 24,
+            contentStyle: { backgroundColor: C.card } }}
+        />
         <Stack.Screen name="entry/[id]" options={{ presentation: 'modal', contentStyle: { backgroundColor: C.bg } }} />
         <Stack.Screen name="plus" options={{ presentation: 'modal', contentStyle: { backgroundColor: C.bg } }} />
         <Stack.Screen name="welcome" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />

@@ -48,7 +48,7 @@ export default function Report() {
       <Muted>A summary for your doctor of headache days, medicine use, your calendar and your notes.</Muted>
 
       {d.entries.length === 0 && (
-        <Muted>Nothing logged yet. The report fills in as you log headaches; you can still make one now to see what your doctor will get.</Muted>
+        <Muted>{plus ? 'Nothing logged yet. The report fills in as you log headaches; you can still make one now to see what your doctor will get.' : 'Nothing logged yet. The report fills in as you log headaches.'}</Muted>
       )}
 
       <H2>Period</H2>

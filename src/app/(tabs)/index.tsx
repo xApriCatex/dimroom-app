@@ -5,11 +5,14 @@ import { useCallback, useEffect } from 'react';
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { EntryRow, fmtDay, fmtTime, openEntry } from '@/components/entry-row';
+import { JustOverCard } from '@/components/just-over-card';
 import { Body, Button, Card, Chip, Chips, H2, HEADING_MAX, Muted, Screen, Stats } from '@/components/ui';
+import { useCleanupStatus } from '@/lib/cleanup-status';
+import { clearJustOver, stopHeadache, useJustOver } from '@/lib/just-over';
 import { dailyRating, dateKey, duration, medicineDays, monthSummary, ongoing } from '@/lib/model';
 import { plusNow, usePlus } from '@/lib/plus';
-import { askIfCalm, forgetOver, noteOver, rateDue } from '@/lib/rate';
-import { endAttack, getData, isSaved, rateToday, setSetting, undoDelete, updateEntry, useData, useNow, useRecentlyDeleted, useSavingIsOff, useUnsaved } from '@/lib/store';
+import { askIfCalm, forgetOver, rateDue, useOver } from '@/lib/rate';
+import { allSaved, getData, rateToday, saveRateAsked, setSetting, undoDelete, updateEntry, useData, useNow, useRecentlyDeleted, useSavingIsOff, useUnsaved } from '@/lib/store';
 import { C, F, SEV, SEV_NAME, SEV_TEXT } from '@/theme';
 
 const headFmt = new Intl.DateTimeFormat(undefined, { calendar: 'gregory', weekday: 'long', day: 'numeric', month: 'long' });
@@ -25,15 +28,20 @@ export default function Today() {
   const deletedVersion = deleted?.version;
   const failing = unsaved.size > 0;
   useEffect(() => { if (deletedVersion && Platform.OS !== 'android') AccessibilityInfo.announceForAccessibility('Entry deleted. Undo is available.'); }, [deletedVersion]);
-  // Apple's rating prompt, only once a headache was just written down as over (src/lib/rate.ts), while Today is showing
-  // and everything is saved.
-  const spoilt = off || failing || !!ongoing(d.entries);
+  const just = useJustOver();
+  const runningId = ongoing(d.entries)?.id;
+  useEffect(() => { if (runningId) clearJustOver(); }, [runningId]);
+  // Apple's rating prompt, only once a headache was just written down as over (src/lib/rate.ts), while Today is showing,
+  // everything is saved and no warning is on the screen.
+  const over = useOver();
+  const warning = useCleanupStatus() !== 'idle';
+  const spoilt = off || failing || warning || !!runningId;
   useEffect(() => { if (spoilt) forgetOver(); }, [spoilt]);
-  const due = d.settings.onboarded && !spoilt ? rateDue(d).join() : '';
+  const due = d.settings.onboarded && !spoilt ? rateDue(d, over).join() : '';
   useFocusEffect(useCallback(() => {
     if (!due) return;
     let here = true;
-    void askIfCalm(getData, asked => { try { setSetting('rateAsked', asked); return isSaved('setting:rateAsked'); } catch { return false; } }, () => here);
+    void askIfCalm(getData, saveRateAsked, () => here && allSaved());
     return () => { here = false; };
   }, [due]));
   // A diary that couldn't be read is not a new one (rule 43dc): the root shows could-not-open instead of setup.
@@ -46,6 +54,8 @@ export default function Today() {
   const month = monthSummary(entries, y, m, now, doses);
   const todayKey = dateKey(now);
   const rating = dailyRating(entries, todayKey);
+  const done = !live && just ? entries.find(e => e.id === just.id) : undefined;
+  const rated = entries.some(e => e.kind === 'day');
   const recent = [...entries].sort((a, b) => b.startAt - a.startAt).filter(e => e !== live).slice(0, 5);
   // A medicine hidden from the add list still shows its count while it has days this month (hiding never drops a count).
   const limited = plus ? medicines.filter(x => x.limitDays && (!x.hidden || medicineDays(doses, x.id, y, m) > 0)) : [];
@@ -82,29 +92,46 @@ export default function Today() {
         </Card>
       )}
 
-      {settings.dailyMode && !plus && (
-        <Card>
-          <Muted>Rating each day in one tap is part of Dimroom Plus. The ratings you already gave stay on your calendar.</Muted>
-          <Button label="See Dimroom Plus" kind="quiet" onPress={() => router.push('/plus')} />
-          {/* QA M1: without Plus the daily question can still be switched off, here and in Settings. */}
-          <Button label="Turn off daily mode" kind="quiet" onPress={() => setSetting('dailyMode', false)} />
-        </Card>
+      {done && just && typeof done.endAt === 'number' && (
+        <JustOverCard key={done.id} e={done} endAt={done.endAt} guessed={just.guessed} saved={!off && !unsaved.has(`entry:${done.id}`)} />
       )}
 
       {live ? (
         <Card style={{ gap: 14 }}>
           <Body style={st.since} maxFontSizeMultiplier={HEADING_MAX}>{off || unsaved.has(`entry:${live.id}`) ? 'Headache noted, not saved yet · still going' : 'Headache saved · still going'}</Body>
-          <Muted>Started {dateKey(live.startAt) === todayKey ? '' : `${fmtDay(live.startAt)}, `}{fmtTime(live.startAt)}, {duration(now - live.startAt)} so far. Tap below when it stops.</Muted>
+          <Muted>Started {dateKey(live.startAt) === todayKey ? '' : `${fmtDay(live.startAt)}, `}{fmtTime(live.startAt)}, {duration(now - live.startAt)} so far. {off || unsaved.has(`entry:${live.id}`) ? '' : 'You can put the phone down. '}Tap below when it stops.</Muted>
           <Chips>
             {[1, 2, 3].map(s => (
               <Chip key={s} flex label={SEV_NAME[s]} on={live.severity === s} bg={SEV[s]} color={SEV_TEXT[s]} onPress={() => updateEntry(live.id, { severity: s })} />
             ))}
           </Chips>
-          <Button label="My headache has stopped" big onPress={() => { noteOver(live.id); endAttack(live.id); }} hint="Records the end time as now" />
+          <Button label="My headache has stopped" big onPress={() => stopHeadache(live.id)} hint="Records the end time as now" />
           <Button label="Add medicine, symptoms or notes" kind="quiet" onPress={() => openEntry(live.id)} />
         </Card>
       ) : (
         <Button label="Log a headache" big onPress={() => router.push('/log')} hint="Then choose how bad it is" />
+      )}
+
+      {entries.length === 0 && (
+        <>
+          <Muted>Nothing logged yet. When a headache starts, tap the button above; you can add details later.</Muted>
+          <Muted>Had one in the last few days? Add it, and your calendar starts with it.</Muted>
+          <Button label="Add a past headache" kind="quiet" onPress={() => router.push('/past')} hint="Asks which day and how bad it was" />
+        </>
+      )}
+
+      {/* Below the log button: what is paid never stands between someone and writing a headache down. */}
+      {settings.dailyMode && !plus && (
+        <Card>
+          <Muted>
+            {rated
+              ? 'Rating each day in one tap is part of Dimroom Plus. The ratings you already gave stay on your calendar.'
+              : 'A headache most days? Log it once and leave it running: every day counts until you say it has stopped. Rating each day in one tap is part of Dimroom Plus.'}
+          </Muted>
+          <Button label="See Dimroom Plus" kind="quiet" onPress={() => router.push('/plus')} />
+          {/* QA M1: without Plus the daily question can still be switched off, here and in Settings. */}
+          <Button label={rated ? 'Turn off daily mode' : 'Hide this'} kind="quiet" onPress={() => setSetting('dailyMode', false)} hint="Turns daily mode off. It can be turned on again in Settings." />
+        </Card>
       )}
 
       <H2>This month</H2>
@@ -128,7 +155,6 @@ export default function Today() {
           <View>{recent.map(e => <EntryRow key={e.id} e={e} now={now} medicine={doses.some(x => x.entryId === e.id)} />)}</View>
         </>
       )}
-      {entries.length === 0 && <Muted>Nothing logged yet. When a headache starts, tap the button above; you can add details later.</Muted>}
     </Screen>
   );
 }

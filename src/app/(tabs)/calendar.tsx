@@ -4,9 +4,9 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { EntryRow, openEntry } from '@/components/entry-row';
 import { Button, Chip, Chips, H2, HEADING_MAX, Muted, Screen, stateA11y, tap, Title } from '@/components/ui';
+import { lookedAt } from '@/lib/just-over';
 import { dailyRating, dateKey, daySeverities, EARLIEST, entriesOn, FIRST_DAY, monthGrid, monthSummary, pastAttackTimes } from '@/lib/model';
 import { plusNow, usePlus } from '@/lib/plus';
-import { noteOver } from '@/lib/rate';
 import { getData, rateDay, startAttack, useData, useNow } from '@/lib/store';
 import { C, F, SEV, SEV_NAME, SEV_TEXT } from '@/theme';
 
@@ -97,7 +97,7 @@ export default function Calendar() {
       {canLog && (
         <Button label="Add a headache on this day" kind="quiet" onPress={() => {
           const { id } = startAttack(2, ...pastAttackTimes(picked, Date.now())); // the time at the tap (QA C1 class)
-          noteOver(id);
+          lookedAt(id); // its own page opens next, with the times on top
           openEntry(id);
         }} />
       )}

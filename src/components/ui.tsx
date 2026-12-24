@@ -1,7 +1,7 @@
 // Shared building blocks. Text grows with the phone's text size (Dynamic Type); buttons grow with it.
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, type TextInputProps, type TextProps, useWindowDimensions, View, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -21,6 +21,14 @@ export function useBigText() {
 
 /** Headings stop growing at this multiple so a word still fits on a line; body text and buttons grow fully. */
 export const HEADING_MAX = 1.6;
+
+/** False for a moment after something appears, so the second half of a shaky double tap does not press the button that has
+ *  just taken the place of the one tapped. */
+export function useSettled(ms = 700) {
+  const since = useRef(Infinity);
+  useEffect(() => { since.current = performance.now(); }, []);
+  return () => performance.now() - since.current >= ms;
+}
 
 /** One short, consistent tap on save (switchable in Settings). */
 export function tap() {
