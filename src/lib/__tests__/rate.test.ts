@@ -31,6 +31,20 @@ test('due at 1 and 10 headaches, once each', () => {
   expect(rateDue(diary(n(12), [1, 10]))).toEqual([]);
 });
 
+test('only real headaches count towards the tenth: over, five minutes or longer, with times the person has settled', () => {
+  const short = (i: number) => ({ ...attack(i), endAt: attack(i).startAt + 4 * 60_000 });
+  const guess = (i: number) => ({ ...attack(i), day: '2026-11-05' });
+  expect(rateDue(diary([...n(9), short(9)], [1]))).toEqual([]);
+  expect(rateDue(diary([...n(9), guess(9)], [1]))).toEqual([]);
+  expect(rateDue(diary([...n(10), short(10), guess(11)], [1]))).toEqual([10]);
+  expect(rateDue(diary([{ ...attack(0), endAt: attack(0).startAt + 5 * 60_000 }]))).toEqual([1]); // five minutes exactly
+});
+
+test('a headache with a guessed time is no reason to ask, however it was written down as over', () => {
+  noteOver('e0');
+  expect(rateDue(diary([{ ...attack(0), day: '2026-11-05' }]))).toEqual([]);
+});
+
 test('someone the older version asked at 3 (and 10) is not asked again at the first', () => {
   expect(rateDue(diary(n(3), [3]))).toEqual([]);
   expect(rateDue(diary(n(10), [3]))).toEqual([10]);

@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- each test loads the phone storage file fresh, by name */
 // Rules 42b, 42c and 42i on the phone's own storage file (db.native.ts), run against a real SQLite file on disk.
 // Before this file, no test ran db.native.ts at all: every store test swapped it for a stand-in.
-import type { Data, Entry } from '../model';
+import { type Data, type Entry, timeIsGuess } from '../model';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -189,6 +189,22 @@ test('rule 42c: a diary written by build 6 (the 1.0 now in review) opens in this
   expect(now.repairs()).toBe(0);
   now.put('entry', { ...d.entries[0], id: 'e2' }); // and it can keep writing to the old file
   expect(load().loadAll().entries.map(e => e.id).sort()).toEqual(['e1', 'e2']);
+});
+
+test('a headache whose time is a guess is still marked after a restart, in the same file as before; an older diary has none', () => {
+  const old = load('../../../test-support/build6/db.native');
+  const d = diary();
+  old.replaceAll(d);
+  const db = load();
+  expect(db.loadAll().entries.some(timeIsGuess)).toBe(false);
+  const guess: Entry = { ...d.entries[0], id: 'g', kind: 'attack', day: '2026-12-23', endAt: d.entries[0].startAt + 1000 };
+  db.put('entry', guess);
+  const again = load().loadAll().entries;
+  expect(again.find(e => e.id === 'g')).toEqual(guess);
+  expect(again.filter(timeIsGuess).map(e => e.id)).toEqual(['g']);
+  const raw = fake().raw('dimroom.db');
+  expect(raw.prepare('PRAGMA user_version').get().user_version).toBe(3); // the live version's number: nothing to convert
+  raw.close();
 });
 
 test('rule 42i: Delete everything leaves none of the old diary text anywhere in the storage file', () => {

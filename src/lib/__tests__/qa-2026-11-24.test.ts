@@ -67,7 +67,7 @@ describe('backup, report and spreadsheet', () => {
     const r = reportData(d, 1, at(2026, 11, 24));
     expect(r.medianHours).toBeCloseTo(1 / 3);
     const html = reportHtml(d, r, '');
-    expect(html).toContain('attacks, median 20 min');
+    expect(html).toContain('<b>1</b><span>attack, median 20 min</span>'); // a 15-day diary: plain counts
     expect(html).toContain('<td>20 min</td>');
     expect(html).not.toMatch(/\b0 h\b/);
   });

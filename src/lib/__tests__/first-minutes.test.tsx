@@ -7,6 +7,7 @@ import { AccessibilityInfo, AppState, Platform } from 'react-native';
 import Past from '../../app/past';
 import Report from '../../app/(tabs)/report';
 import Today from '../../app/(tabs)/index';
+import EntryScreen from '../../app/entry/[id]';
 import Welcome from '../../app/welcome';
 import { type Data, dateKey, type Entry, noonOf } from '../model';
 import * as store from '../store';
@@ -16,13 +17,14 @@ const HOUR = 3_600_000;
 const mockNav: string[] = [];
 const mockDisk = { fail: false, batches: [] as WriteOp[][] };
 const mockPlus = { has: false };
+const mockParams = { id: '' };
 jest.mock('../db', () => ({
   loadAll: () => ({ entries: [], medicines: [], doses: [], tags: [], settings: {} }),
   put: () => {}, del: () => {}, putSetting: () => {}, replaceAll: () => true, repairs: () => 0,
   batch: (ops: WriteOp[]) => { if (mockDisk.fail) throw new Error('database or disk is full'); mockDisk.batches.push(ops); },
 }));
 jest.mock('expo-router', () => ({
-  Redirect: () => null, useFocusEffect: () => {}, useLocalSearchParams: () => ({}),
+  Redirect: () => null, useFocusEffect: () => {}, useLocalSearchParams: () => mockParams,
   router: {
     push: (to: string | { params: { id: string } }) => { mockNav.push(typeof to === 'string' ? `push ${to}` : `entry ${to.params.id}`); },
     replace: (to: string) => { mockNav.push(`replace ${to}`); }, back: () => { mockNav.push('back'); },
@@ -32,6 +34,7 @@ jest.mock('expo-symbols', () => ({ SymbolView: () => null }));
 jest.mock('expo-haptics', () => ({ impactAsync: () => {}, selectionAsync: () => {}, notificationAsync: () => {} }));
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 jest.mock('@/components/confirm', () => ({ notify: () => {}, confirm: () => Promise.resolve(false) }));
+jest.mock('@/components/time-field', () => ({ TimeField: () => null }));
 jest.mock('@/lib/plus', () => ({ usePlus: () => ({ has: mockPlus.has }), plusNow: () => mockPlus.has }));
 
 const DAY_TWO = new Date(2026, 11, 24, 9, 12).getTime();
@@ -133,7 +136,7 @@ describe('no headache right now', () => {
     expect(dateKey(entries()[0].startAt)).toBe('2026-12-23');
   });
 
-  test('Today says the time is a guess, until its own page is opened', async () => {
+  test('Today says the time is not known, until it is settled on its own page', async () => {
     open([]);
     const past = await render(<Past />);
     await later(600);
@@ -143,11 +146,15 @@ describe('no headache right now', () => {
     mockNav.length = 0;
     const s = await render(<Today />);
     expect(s.getByText(/^Saved for .*23/)).toBeTruthy();
-    expect(s.getByText(/^Severe\. The time is a guess, 12:00.* to (14:00|2:00).*: set the real one if you remember it\.$/)).toBeTruthy();
+    expect(s.getByText(/^Severe\. The time is not known: 12:00.* to (14:00|2:00).* is Dimroom's guess\. Set the real one if you remember it; if not, leave it as it is\.$/)).toBeTruthy();
     expect(s.queryByText("It hasn't stopped yet")).toBeNull();
     await fireEvent.press(s.getByText('Set the time or add details'));
     expect(mockNav).toEqual([`entry ${entries()[0].id}`]);
-    expect(s.queryByText(/is a guess/)).toBeNull();
+    mockParams.id = entries()[0].id;
+    const page = await render(<EntryScreen />);
+    expect(s.getByText(/The time is not known/)).toBeTruthy(); // opening it is not settling it
+    await fireEvent.press(page.getByText('These times are right'));
+    expect(s.queryByText(/not known/)).toBeNull();
     expect(s.getByText('Saved. It lasted 2 h.')).toBeTruthy();
     expect(s.queryByText("It hasn't stopped yet")).toBeNull(); // yesterday's headache is not one that may still be going
   });
@@ -166,6 +173,8 @@ describe('a headache that has stopped', () => {
     await later(600);
     await fireEvent.press(s.getByText('Change the time or add details'));
     expect(mockNav).toEqual(['entry a']);
+    mockParams.id = 'a';
+    await render(<EntryScreen />);
     expect(s.queryByText(/If it stopped earlier/)).toBeNull();
   });
 
