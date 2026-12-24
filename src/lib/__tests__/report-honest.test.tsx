@@ -176,11 +176,17 @@ describe('a diary that covers fewer than 28 days shows plain counts', () => {
     expect(pdf(covering(1))).toContain('covers 1 day: ');
   });
 
-  test('27 days: counts. 28 days: days a month, exactly as in the live version', async () => {
+  test('27 days: counts. 28 days: days a month, as in the live version but for the days before the diary began', async () => {
     expect(reportData(covering(27), 3, NOW)).toMatchObject({ rateDays: 27, countsOnly: true });
     const d28 = covering(28);
     expect(reportData(d28, 3, NOW)).toMatchObject({ rateDays: 28, countsOnly: false, headacheDaysPerMonth: 1.1 });
-    for (const months of [1, 3, 6]) expect(pdf(d28, months)).toBe(liveReport.reportHtml(d28, liveReport.reportData(d28, months, NOW), ''));
+    const rest = (html: string) => html.replace(/<h2>Calendar<\/h2>.*?<\/table>/s, '').replace(/<h2>By month<\/h2>.*?<\/table>/s, '');
+    for (const months of [1, 3, 6]) {
+      const now = pdf(d28, months), before = liveReport.reportHtml(d28, liveReport.reportData(d28, months, NOW), '');
+      expect(rest(now)).toBe(rest(before));
+      expect(rest(now).length).toBeLessThan(now.length - 1000); // both tables really were taken out
+      expect(rowsOf(now, '<h2>By month</h2>').match(/<tr><td>/g)).toHaveLength(2); // November and December
+    }
     const s = await show(d28);
     expect(s.getByText('headache days a month')).toBeTruthy();
     expect(s.getByText('medicine days a month')).toBeTruthy();

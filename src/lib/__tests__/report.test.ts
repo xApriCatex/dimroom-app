@@ -41,10 +41,10 @@ test('report numbers for the last month match the diary (spec check 8)', () => {
   expect(r.symptoms).toEqual([['Nausea', 1]]);
 });
 
-test('a three-month report covers every month and the calendar marks medicine days', () => {
+test('a three-month report covers every month since the diary began (5 August) and the calendar marks medicine days', () => {
   const r = reportData(data, 3, NOW);
-  expect(r.months.map(m => m.key)).toEqual(['2026-07-', '2026-08-', '2026-09-']);
-  expect(r.calendar[2].cells.find(c => c.key === '2026-09-11')).toMatchObject({ sev: 3, med: true });
+  expect(r.months.map(m => m.key)).toEqual(['2026-08-', '2026-09-']);
+  expect(r.calendar[1].cells.find(c => c.key === '2026-09-11')).toMatchObject({ sev: 3, med: true });
 });
 
 test('the report HTML has two pages, the notes and no unescaped input', () => {
