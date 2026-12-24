@@ -1,5 +1,5 @@
 // Spreadsheet export: one row per attack or daily rating, then one row per medicine dose. Opens in Excel and Numbers.
-import { type Data, RELIEF_NAME } from './model';
+import { type Data, dateKey, doseTimeIsGuess, RELIEF_NAME, timeIsGuess } from './model';
 
 const SEV = ['None', 'Mild', 'Moderate', 'Severe'];
 const cell = (v: unknown) => {
@@ -25,8 +25,10 @@ export function toCsv(d: Data): string {
   const lines = [['Type', 'Start', 'End', 'Severity', 'Symptoms', 'Possible triggers', 'Notes'].join(',')];
   for (const e of [...d.entries].sort((a, b) => a.startAt - b.startAt)) {
     const tags = e.tags.map(label);
+    const guess = timeIsGuess(e); // only its day is known: Dimroom's guess is never exported as a time
     lines.push([
-      e.kind === 'attack' ? 'Attack' : 'Daily rating', e.kind === 'day' ? e.day : iso(e.startAt), e.kind === 'day' ? '' : iso(e.endAt),
+      e.kind === 'attack' ? 'Attack' : 'Daily rating', e.kind === 'day' ? e.day : guess ? dateKey(e.startAt) : iso(e.startAt),
+      e.kind === 'day' ? '' : guess ? 'Time not known' : iso(e.endAt),
       SEV[e.severity], joinLabels(tags.filter(t => t?.type === 'symptom').map(t => t!.label)),
       joinLabels(tags.filter(t => t?.type === 'trigger').map(t => t!.label)), e.notes,
     ].map(cell).join(','));
@@ -38,8 +40,8 @@ export function toCsv(d: Data): string {
   const names = new Map(d.medicines.map(m => [m.id, m.name]));
   for (const x of [...d.doses].sort((a, b) => a.takenAt - b.takenAt)) {
     const owner = x.entryId === null ? undefined : entries.get(x.entryId);
-    lines.push([names.get(x.medicineId) ?? '', iso(x.takenAt), x.relief ? RELIEF_NAME[x.relief] : '',
-      owner?.kind === 'attack' ? iso(owner.startAt) : '', owner?.kind === 'day' ? owner.day : ''].map(cell).join(','));
+    lines.push([names.get(x.medicineId) ?? '', doseTimeIsGuess(x, owner) ? dateKey(x.takenAt) : iso(x.takenAt), x.relief ? RELIEF_NAME[x.relief] : '',
+      owner?.kind === 'attack' ? (timeIsGuess(owner) ? dateKey(owner.startAt) : iso(owner.startAt)) : '', owner?.kind === 'day' ? owner.day : ''].map(cell).join(','));
   }
   return '\ufeff' + lines.join('\r\n'); // byte-order mark so Excel reads £ and accents correctly
 }

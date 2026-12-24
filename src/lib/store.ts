@@ -267,9 +267,10 @@ function putEntry(e: Entry) {
 }
 
 // ---- entries ----
-export function startAttack(severity: number, at = Date.now(), endAt: number | null = null): Entry {
+/** `guessedFor`: the day the person chose, when the times are only Dimroom's guess (timeIsGuess in model.ts). */
+export function startAttack(severity: number, at = Date.now(), endAt: number | null = null, guessedFor: string | null = null): Entry {
   const now = Date.now();
-  const e: Entry = { id: newId(), kind: 'attack', startAt: notBeforeEarliest(at), endAt: endAt === null ? null : notBeforeEarliest(endAt), severity, day: null, notes: '', tags: [], createdAt: now, updatedAt: now };
+  const e: Entry = { id: newId(), kind: 'attack', startAt: notBeforeEarliest(at), endAt: endAt === null ? null : notBeforeEarliest(endAt), severity, day: guessedFor, notes: '', tags: [], createdAt: now, updatedAt: now };
   putEntry(e);
   return e;
 }
@@ -285,6 +286,8 @@ export function updateEntry(id: string, changes: Partial<Omit<Entry, 'id' | 'cre
   if (next.endAt !== null) next.endAt = Math.max(floor, next.endAt);
   // A start moved past the end (typed, not picked) pulls the end along, so a length is never negative.
   if (next.kind === 'attack' && next.endAt !== null && next.endAt < next.startAt) next.endAt = next.startAt;
+  // A time the person has set is theirs: it is no longer Dimroom's guess (timeIsGuess).
+  if (next.kind === 'attack' && (next.startAt !== e.startAt || next.endAt !== e.endAt)) next.day = null;
   putEntry(next);
 }
 

@@ -80,13 +80,15 @@ export function readBackup(text: string, now = Date.now()): { data: Data; filled
   // Optional fields an older or hand-edited file left out get the values the app itself would write, and each one is counted.
   let filled = 0;
   const missing = (r: Record<string, unknown>, keys: string[]) => { filled += keys.filter(k => r[k] === undefined).length; };
-  (o.entries as Record<string, unknown>[]).forEach(e => missing(e, ['endAt', 'day', 'notes', 'createdAt', 'updatedAt']));
+  // On a headache a day means its times are a guess (timeIsGuess in model.ts), so only a real date is taken for one.
+  const noDay = (e: { kind?: unknown; day?: unknown }) => e.kind === 'attack' && !isDate(e.day);
+  (o.entries as Record<string, unknown>[]).forEach(e => { missing(e, ['endAt', 'day', 'notes', 'createdAt', 'updatedAt']); if (e.day != null && noDay(e)) filled++; });
   (o.medicines as Record<string, unknown>[]).forEach(m => { missing(m, ['limitDays', 'hidden', 'sort']); if ((m.name as string).trim() === '') filled++; });
   (o.doses as Record<string, unknown>[]).forEach(x => missing(x, ['entryId', 'relief']));
   (o.tags as Record<string, unknown>[]).forEach(t => missing(t, ['hidden', 'sort']));
   missing(st, Object.keys(DEFAULT_SETTINGS).filter(k => k !== 'onboarded'));
   const data: Data = {
-    entries: (o.entries as Data['entries']).map(e => ({ ...e, endAt: e.endAt ?? null, day: e.day ?? null, notes: e.notes ?? '',
+    entries: (o.entries as Data['entries']).map(e => ({ ...e, endAt: e.endAt ?? null, day: noDay(e) ? null : e.day ?? null, notes: e.notes ?? '',
       createdAt: e.createdAt ?? e.startAt, updatedAt: e.updatedAt ?? e.startAt })),
     medicines: (o.medicines as Data['medicines']).map((m, i) => ({ ...m, name: m.name.trim() === '' ? UNNAMED : m.name, limitDays: m.limitDays ?? null, hidden: !!m.hidden, sort: m.sort ?? i })),
     doses: (o.doses as Data['doses']).map(x => ({ ...x, entryId: x.entryId ?? null, relief: x.relief ?? null })),

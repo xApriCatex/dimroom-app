@@ -5,7 +5,7 @@ import { useRef, useState } from 'react';
 import { notify } from '@/components/confirm';
 import { Button, Chip, Chips, Field, H2, Muted, Screen, Stats, Title } from '@/components/ui';
 import { plusNow, usePlus } from '@/lib/plus';
-import { dateFmt, reportData, reportHtml } from '@/lib/report';
+import { dateFmt, RATE_MIN_DAYS, reportData, reportHtml } from '@/lib/report';
 import { sharePdf } from '@/lib/share';
 import { getData, readyToExport, setSetting, useData, useNow, useSavingIsOff } from '@/lib/store';
 
@@ -57,11 +57,13 @@ export default function Report() {
       </Chips>
 
       <Stats items={[
-        [r.headacheDaysPerMonth, 'headache days a month'],
+        r.countsOnly ? [r.headacheDays, `headache ${r.headacheDays === 1 ? 'day' : 'days'}`] : [r.headacheDaysPerMonth, 'headache days a month'],
         [r.attacks.length, r.attacks.length === 1 ? 'attack' : 'attacks'],
-        [r.medicineDaysPerMonth, 'medicine days a month'],
+        r.countsOnly ? [r.medicineDays, `medicine ${r.medicineDays === 1 ? 'day' : 'days'}`] : [r.medicineDaysPerMonth, 'medicine days a month'],
       ]} />
-      {r.rateDays < r.days && (
+      {r.countsOnly ? (
+        <Muted>{`Your diary starts ${dateFmt.format(r.rateFrom)} and covers ${r.rateDays} ${r.rateDays === 1 ? 'day' : 'days'} so far, so these are plain counts. Days a month show once it covers ${RATE_MIN_DAYS}.`}</Muted>
+      ) : r.rateDays < r.days && (
         <Muted>{`Your diary starts ${dateFmt.format(r.rateFrom)}, so the monthly figures cover those ${r.rateDays} days.`}</Muted>
       )}
 

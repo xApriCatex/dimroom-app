@@ -6,7 +6,10 @@ export type Entry = {
   startAt: number; // ms; for a daily rating, noon of that day
   endAt: number | null; // null while an attack is still going
   severity: number; // attacks 1-3, daily ratings 0-3
-  day: string | null; // 'YYYY-MM-DD' for daily ratings
+  /** 'YYYY-MM-DD' for daily ratings. On a headache it is empty, except while its times are Dimroom's guess: then the day the
+   *  person chose, which is all they said (timeIsGuess). Every version since 1.0 keeps this field, in the diary and in a
+   *  backup, and left it empty on headaches, so nothing in an older diary is marked and no older file had to change. */
+  day: string | null;
   notes: string;
   tags: string[]; // tag ids (symptoms and possible triggers)
   createdAt: number;
@@ -70,6 +73,12 @@ export function startOfNextDay(ms: number): number {
   const d = new Date(ms);
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
 }
+
+/** A headache added afterwards, whose times are still Dimroom's guess: the person chose its day and has not set a time, or
+ *  said the guess is right, on its own page. Its day counts like any other; its times are shown and used nowhere as known. */
+export const timeIsGuess = (e: Entry | undefined) => e?.kind === 'attack' && !!e.day && e.endAt !== null;
+/** A medicine added to such a headache is put on the guessed start, so its time is a guess too until someone sets it. */
+export const doseTimeIsGuess = (x: Dose, e: Entry | undefined) => timeIsGuess(e) && x.takenAt === e?.startAt;
 
 /** Every local date an entry touches. An attack from 22:00 to 03:00 touches two days. */
 export function daysTouched(e: Entry, now: number): string[] {
