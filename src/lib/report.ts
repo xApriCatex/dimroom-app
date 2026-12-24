@@ -49,6 +49,9 @@ export function reportData(d: Data, months: number, now: number): ReportData {
   const rateDays = Math.round((new Date(end.getFullYear(), end.getMonth(), end.getDate()).getTime() - rateFrom) / 86_400_000) + 1;
   const perMonth = (n: number) => +(n / (rateDays / 30.44)).toFixed(1);
   const inKey = (k: string) => k >= dateKey(from) && k <= dateKey(to);
+  // A day before the diary began is not a day without a headache. Months wholly before it are left out of the table and the
+  // calendar, and the month it began in says how many days it covers (2026-12-24: "October, 0 headache days" for a diary begun in December).
+  const kept = (k: string) => inKey(k) && k >= dateKey(rateFrom);
   const sev = daySeverities(d.entries, now);
   const doses = d.doses.filter(x => x.takenAt >= from && x.takenAt <= to);
   const medDays = new Set(doses.map(x => dateKey(x.takenAt)));
@@ -64,7 +67,8 @@ export function reportData(d: Data, months: number, now: number): ReportData {
     const prefix = dateKey(first.getTime()).slice(0, 8);
     const inMonth = hd.filter(([k]) => k.startsWith(prefix));
     const monthAttacks = attacks.filter(a => dateKey(a.startAt).startsWith(prefix));
-    const covered = Array.from({ length: new Date(y, m + 1, 0).getDate() }, (_, k) => dateKey(new Date(y, m, k + 1).getTime())).filter(inKey).length;
+    const covered = Array.from({ length: new Date(y, m + 1, 0).getDate() }, (_, k) => dateKey(new Date(y, m, k + 1).getTime())).filter(kept).length;
+    if (!covered) continue;
     const full = new Date(y, m + 1, 0).getDate();
     monthsOut.push({
       label: monthName.format(first) + (covered < full ? ` (${covered} ${covered === 1 ? 'day' : 'days'})` : ''), key: prefix,
@@ -78,7 +82,7 @@ export function reportData(d: Data, months: number, now: number): ReportData {
     const cells = [];
     for (let day = 1; day <= new Date(y, m + 1, 0).getDate(); day++) {
       const key = dateKey(new Date(y, m, day).getTime());
-      cells.push({ key, sev: sev.get(key) ?? 0, med: medDays.has(key), inside: inKey(key) });
+      cells.push({ key, sev: sev.get(key) ?? 0, med: medDays.has(key), inside: kept(key) });
     }
     calendar.push({ label: shortMonth.format(first), cells });
   }

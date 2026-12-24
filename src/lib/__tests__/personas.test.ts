@@ -128,7 +128,7 @@ describe('doctor report figures', () => {
     const d = data({ entries: es, medicines: meds, doses: ds, tags });
     const r = reportData(d, 1, at(2026, 10, 31, 20));
     expect(r.days).toBe(31);
-    expect(r.months[0]).toMatchObject({ label: 'October 2026', headache: 3, severe: 1, medicine: 2, longestH: 4 });
+    expect(r.months[0]).toMatchObject({ label: 'October 2026 (30 days)', headache: 3, severe: 1, medicine: 2, longestH: 4 });
     expect(r.headacheDaysPerMonth).toBe(3); // 3 days in the 30 since the first entry (2 Oct), scaled to 30.44
     expect(r.medianHours).toBe(3);
     expect(r.medicines).toEqual([{ name: 'Sumatriptan 50 mg', doses: 2, days: 2, perMonth: 2, good: 1, partial: 0, none: 1, limit: 8 }]);

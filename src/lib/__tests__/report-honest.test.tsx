@@ -37,6 +37,29 @@ const pdf = (d: Data, months = 3, now = NOW) => reportHtml(d, reportData(d, mont
 const stats = (html: string) => [...html.split('<h2>Calendar</h2>')[0].matchAll(/<b>([^<]*)<\/b><span>([^<]*)<\/span>/g)].map(m => `${m[1]} ${m[2]}`);
 const rowsOf = (html: string, table: string) => html.split(table)[1].split('</table>')[0];
 
+describe('months before the diary began', () => {
+  const month = (m: number) => new Intl.DateTimeFormat(undefined, { calendar: 'gregory', month: 'long', year: 'numeric' }).format(new Date(2026, m - 1, 1));
+
+  test('a diary begun this month never reads as earlier months without a headache', () => {
+    const d = diary([attack('a', at(12, 20, 8), at(12, 20, 11), 2)]);
+    const r = reportData(d, 3, NOW), html = pdf(d);
+    expect(r.months.map(m => [m.label, m.headache])).toEqual([[`${month(12)} (5 days)`, 1]]);
+    expect(r.calendar).toHaveLength(1);
+    expect(r.calendar[0].cells.filter(c => c.inside).map(c => c.key)).toEqual(['2026-12-20', '2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24']);
+    for (const m of [9, 10, 11]) expect(rowsOf(html, '<h2>By month</h2>')).not.toContain(month(m));
+  });
+
+  test('a month without a headache after the diary began is still there, with its 0', () => {
+    const r = reportData(diary([attack('a', at(10, 30, 8), at(10, 30, 11), 2), attack('b', at(12, 1, 8), at(12, 1, 9), 1)]), 3, NOW);
+    expect(r.months.map(m => [m.label, m.headache])).toEqual([[`${month(10)} (2 days)`, 1], [month(11), 0], [`${month(12)} (24 days)`, 1]]);
+  });
+
+  test('a diary older than the period, or an empty one, keeps every month', () => {
+    const old = diary([attack('a', at(5, 2, 8), at(5, 2, 11), 2)]);
+    for (const d of [old, diary([])]) expect(reportData(d, 3, NOW).months.map(m => m.key)).toEqual(['2026-09-', '2026-10-', '2026-11-', '2026-12-']);
+  });
+});
+
 describe('a guessed time in what the doctor and the person get', () => {
   const known = [attack('k1', at(11, 2, 8), at(11, 2, 11), 2), attack('k2', at(12, 5, 8), at(12, 5, 17), 3)]; // 3 h and 9 h
   const d = diary([...known, guess('g1', '2026-12-10', 3)], [dose('x1', noonOf('2026-12-10'), 'g1'), dose('x2', at(12, 10, 16), 'g1'), dose('x3', at(12, 5, 9), 'k2')]);
@@ -45,7 +68,7 @@ describe('a guessed time in what the doctor and the person get', () => {
     const r = reportData(d, 3, NOW);
     expect(r).toMatchObject({ medianHours: 6, timeNotKnown: 1, headacheDays: 3, severeDays: 2, medicineDays: 2 });
     expect(r.attacks).toHaveLength(3);
-    expect(r.months.map(m => [m.headache, m.severe, m.longestH, m.timeNotKnown])).toEqual([[0, 0, 0, 0], [0, 0, 0, 0], [1, 0, 3, 0], [2, 2, 9, 1]]);
+    expect(r.months.map(m => [m.headache, m.severe, m.longestH, m.timeNotKnown])).toEqual([[1, 0, 3, 0], [2, 2, 9, 1]]); // begun on 2 November: no earlier month
     expect(monthSummary(d.entries, 2026, 11, NOW).headacheDays).toBe(2);
   });
 
