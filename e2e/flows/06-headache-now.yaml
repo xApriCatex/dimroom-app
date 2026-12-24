@@ -1,0 +1,49 @@
+# Someone who opens Dimroom for the first time with a headache: straight to "How bad is it?", saved and running after two
+# taps, then stopped, taken back and stopped again. After 05, so the upgrade run meets it only on the new build.
+# run.sh then checks the database holds one ended, severe headache, that setup counts as done, and that a headache of a
+# few seconds asked for no rating.
+appId: app.dimroom
+name: First run with a headache now
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+# The first launch after an install (43gt).
+- extendedWaitUntil:
+    visible: "Welcome to Dimroom"
+    timeout: 120000
+- tapOn: "I have a headache now"
+- extendedWaitUntil:
+    visible: "How bad is it\\?"
+    timeout: 15000
+- assertVisible: "Starts now\\..*"
+- takeScreenshot: 16-headache-now
+# These buttons ignore a tap in their first half second (the second half of a shaky double tap).
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn: "Severe"
+- extendedWaitUntil:
+    visible: "Headache saved · still going"
+    timeout: 30000
+- assertVisible: ".*You can put the phone down\\..*"
+- assertNotVisible: "Welcome to Dimroom"
+- takeScreenshot: 17-first-headache-running
+- tapOn: "My headache has stopped"
+- extendedWaitUntil:
+    visible: "Saved\\. It lasted .*"
+    timeout: 15000
+- assertVisible: "Log a headache"
+- takeScreenshot: 18-headache-stopped
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn: "It hasn't stopped yet"
+- extendedWaitUntil:
+    visible: "Headache saved · still going"
+    timeout: 15000
+- assertNotVisible: "Saved\\. It lasted .*"
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn: "My headache has stopped"
+- extendedWaitUntil:
+    visible: "Saved\\. It lasted .*"
+    timeout: 15000
