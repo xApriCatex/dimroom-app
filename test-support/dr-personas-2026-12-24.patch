@@ -1,0 +1,92 @@
+--- a/tools/dr-personas.js
++++ b/tools/dr-personas.js
+@@ -201,7 +201,7 @@
+     await t.shot("3-today-empty");
+     await t.log("Moderate");
+     await t.see("Headache saved · still going", "two taps save a running headache");
+-    await t.has(new RegExp(`Started ${esc(fmtTime(NOW)).slice(0, 2)}`), "started today shows just the time");
++    await t.has(new RegExp(`Started 0?${new Date(NOW).getHours()}:`), "started today shows just the time");
+     await t.shot("4-running");
+     await t.btn("My headache has stopped").click();
+     await t.settle();
+@@ -240,6 +240,7 @@
+     s = await t.store();
+     check(s.entries.find(e => e.endAt === null).severity === 1, "severity changed in one tap on Today");
+     await t.btn("Add medicine, symptoms or notes").click();
++    await t.btn("It stopped just now").waitFor({ timeout: 10000 }).catch(() => {});
+     await t.see("It stopped just now", "details screen offers stopping it");
+     await t.noOverflow("running entry, small phone");
+     await t.shot("3-details");
+@@ -373,7 +374,8 @@
+     const back = new Date(d0.getFullYear(), d0.getMonth() - 1, 1);
+     const from = new Date(back.getFullYear(), back.getMonth(), Math.min(d0.getDate(), new Date(back.getFullYear(), back.getMonth() + 1, 0).getDate()) + 1);
+     const days = Math.round((midnight(NOW) - from.getTime()) / DAY) + 1;
+-    const per = x => String(+(x / (days / 30.44)).toFixed(1));
++    const covered = Math.min(days, 21); // the diary began 20 days ago: monthly figures cover those 21 days, and the report says so
++    const per = x => String(+(x / (covered / 30.44)).toFixed(1));
+     const dfmt = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+     await persona("doctor-visit", { data: diary({ entries: [X1, X2, X3, DR], doses, medicines: meds }) }, async t => {
+       await t.go("");
+@@ -399,7 +401,7 @@
+       check(html.includes("<td>Nausea</td><td class=\"r\">2 of 3 attacks</td>") && html.includes("<td>Light sensitivity</td><td class=\"r\">1 of 3 attacks</td>"), "PDF: symptoms counted");
+       check(html.includes("<td>Stress</td><td class=\"r\">1 of 3 attacks</td>"), "PDF: possible triggers counted");
+       check(html.includes("Symptoms (from headache entries)"), "PDF: says where the symptom counts come from");
+-      check(html.includes("<b>On daily ratings</b> (1 rated day): symptoms Light sensitivity 1 of 1; possible triggers Stress 1 of 1."), "PDF: daily-rating symptoms and triggers shown on their own line");
++      check(html.includes("<b>On daily ratings</b> (1 rated day): symptoms <bdi>Light sensitivity</bdi> 1 of 1; possible triggers <bdi>Stress</bdi> 1 of 1."), "PDF: daily-rating symptoms and triggers shown on their own line");
+       check(html.includes("Ask about preventives.\nIs &lt;b&gt;8 days&lt;/b&gt; still right?"), "PDF: notes exactly as typed, shown as text");
+       check(html.includes("A diary, not a diagnosis."), "PDF says it is a diary, not a diagnosis");
+       check(!/you should|overuse|safe dose|predict/i.test(html), "PDF gives no advice");
+@@ -444,7 +446,11 @@
+       await t.go("report", "Report");
+       await t.see("Get Plus to create the PDF", "still locked after tapping a price (nothing bought)");
+       await t.go("settings", "Daily mode");
+-      await t.has(/Part of Plus\./, "daily mode labelled as Plus");
++      await t.has(/Part of Plus, so it is paused now\./, "daily mode labelled as Plus");
++      await t.p.getByRole("switch", { name: "Daily mode" }).click();
++      await t.settle();
++      check((await t.store()).settings.dailyMode === false && !t.p.url().includes("/plus"), "daily mode can be switched off without Plus");
++      await t.has(/Part of Plus\./, "and still says it is part of Plus");
+       await t.p.getByRole("switch", { name: "Daily mode" }).click();
+       await t.settle(800);
+       check(t.p.url().includes("/plus"), "switching daily mode on opens Plus");
+@@ -525,7 +531,7 @@
+     const OD = dose("ib", daysAgo(5, 11), O.id, "good");
+     await persona("editor", { data: diary({ entries: [O, L, P], medicines: [med("ib", "Ibuprofen 400 mg")], doses: [OD] }) }, async t => {
+       await t.go("");
+-      await t.has(new RegExp(`Started ${esc(fmtDay(L.startAt))}, 09:40, \\d+ days( \\d+ h)? so far`), `a headache running since ${fmtDay(L.startAt)} shows its start date`);
++      await t.has(new RegExp(`Started ${esc(fmtDay(L.startAt))}, 0?9:40, \\d+ days( \\d+ h)? so far`), `a headache running since ${fmtDay(L.startAt)} shows its start date`);
+       await t.shot("1-running-for-days");
+       await t.tab("Calendar");
+       check(await t.p.getByRole("button", { name: new RegExp(`^${longDay(daysAgo(2))}, Moderate`) }).isVisible(), "every day of the running headache is shaded");
+@@ -662,16 +668,15 @@
+   for (const [name, text] of [["broken-json", "{not json"],
+     ["broken-lists", JSON.stringify({ entries: "oops", medicines: {}, doses: null, tags: 5, settings: { onboarded: true } })]]) {
+     await persona(name, { raw: { "dimroom.v2": text } }, async t => {
+-      await t.go("", "Welcome to Dimroom");
+-      await t.see("Welcome to Dimroom", "an unreadable diary opens the app instead of a blank screen");
++      await t.go("", "Couldn't open your diary");
++      await t.notSee("Welcome to Dimroom", "an unreadable diary is not taken for a new one");
++      await t.has(/isn't saving anything, to keep from writing over it/, "Today says it isn't saving, and why");
+       check(await t.p.evaluate(() => localStorage.getItem("dimroom.v2")) === text, "opening it wrote nothing over the damaged diary");
+-      await t.btn("Attacks that start and stop").click();
+-      await t.settle();
+-      check(t.dialogs.length === 1 && /^Not saving/.test(t.dialogs[0]) && /isn't saving anything/.test(t.dialogs[0]), `the user is told it isn't saving ("${(t.dialogs[0] || "").split("\n")[0]}")`);
+-      await t.btn("Skip for now").click();
+-      await t.settle();
+       await t.log("Mild");
++      check(t.dialogs.length === 1 && /^Not saving/.test(t.dialogs[0]) && /isn't saving anything/.test(t.dialogs[0]), `the user is told it isn't saving ("${(t.dialogs[0] || "").split("\n")[0]}")`);
+       await t.see("Headache noted, not saved yet · still going", "the app still works on screen and does not claim it saved");
++      await t.btn("My headache has stopped").click();
++      await t.settle();
+       check(t.dialogs.length === 1, "told once, not on every tap");
+       check(await t.p.evaluate(() => localStorage.getItem("dimroom.v2")) === text, "still nothing written over the damaged diary");
+     });
+@@ -712,7 +717,7 @@
+       const good = JSON.parse(bk.text);
+       const before = JSON.stringify(await t.store());
+       const tries = [
+-        ["two entries with one id", JSON.stringify({ ...good, entries: [good.entries[0], good.entries[0]] }), /damaged, so nothing was changed/],
++        ["two entries with one id", JSON.stringify({ ...good, entries: [good.entries[0], good.entries[0]] }), /damaged: 1 part of it [\s\S]*so nothing was changed/],
+         ["a file cut off halfway", bk.text.slice(0, Math.floor(bk.text.length / 2)), /isn't a Dimroom backup/],
+         ["some other app's file", JSON.stringify({ version: 1, rows: [] }), /isn't a Dimroom backup/],
+         ["a report period of \"abc\"", JSON.stringify({ ...good, settings: { ...good.settings, reportMonths: "abc" } }), /damaged/],
