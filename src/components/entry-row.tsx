@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useBigText } from '@/components/ui';
-import { duration, type Entry, entryDayMs } from '@/lib/model';
+import { duration, type Entry, entryDayMs, timeIsGuess } from '@/lib/model';
 import { C, F, SEV, SEV_NAME, SEV_TEXT } from '@/theme';
 
 const dayFmt = new Intl.DateTimeFormat(undefined, { calendar: 'gregory', weekday: 'short', day: 'numeric', month: 'short' });
@@ -20,6 +20,7 @@ export function EntryRow({ e, now, medicine }: { e: Entry; now: number; medicine
   const big = useBigText();
   const what = e.kind === 'day'
     ? `${fmtDay(entryDayMs(e))} · daily rating`
+    : timeIsGuess(e) ? `${fmtDay(e.startAt)} · time not known`
     : `${fmtDay(e.startAt)} · ${fmtTime(e.startAt)} · ${e.endAt === null ? `going for ${duration(now - e.startAt)}` : duration(e.endAt - e.startAt)}`;
   return (
     <Pressable onPress={() => openEntry(e.id)} style={({ pressed }) => [st.row, big && st.stacked, pressed && { backgroundColor: C.cardHigh }]}

@@ -5,12 +5,13 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Button, HEADING_MAX, Muted, useSettled } from '@/components/ui';
 import { C, F, SEV, SEV_NAME, SEV_TEXT } from '@/theme';
 
-/** `wait`: the buttons appear where a finger has just tapped, so the second half of a shaky double tap is ignored. */
+/** `wait`: the buttons appear where a finger has just tapped, so the second half of a shaky double tap is ignored, without
+ *  the buzz that means saved. */
 export function HowBad({ title, note, hint, wait, onPick }: { title: string; note: string; hint: string; wait?: boolean; onPick: (severity: number) => void }) {
   const picked = useRef(false);
   const settled = useSettled();
   const pick = (s: number) => {
-    if (picked.current || (wait && !settled())) return; // a shaky double tap mid-attack saves one headache, not two
+    if (picked.current || (wait && !settled())) return false; // a shaky double tap mid-attack saves one headache, not two
     picked.current = true;
     onPick(s);
   };

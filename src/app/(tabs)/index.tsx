@@ -109,7 +109,7 @@ export default function Today() {
           <Button label="Add medicine, symptoms or notes" kind="quiet" onPress={() => openEntry(live.id)} />
         </Card>
       ) : (
-        <Button label="Log a headache" big onPress={() => { if (!justMoved()) router.push('/log'); }} hint="Then choose how bad it is" />
+        <Button label="Log a headache" big onPress={() => { if (justMoved()) return false; router.push('/log'); }} hint="Then choose how bad it is" />
       )}
 
       {entries.length === 0 && (

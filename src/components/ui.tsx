@@ -112,12 +112,13 @@ export function stateA11y(s: A11yState) {
   return out as { accessibilityState: A11yState } & { [K in keyof A11yState as `aria-${K}`]?: boolean };
 }
 
-type BtnProps = { label: string; onPress: () => void; kind?: 'primary' | 'quiet' | 'danger'; big?: boolean; hint?: string; bg?: string; color?: string; busy?: boolean };
+/** `onPress` returns false for a tap it ignored, such as the second half of a shaky double tap: that one does not buzz. */
+type BtnProps = { label: string; onPress: () => void | false | Promise<void>; kind?: 'primary' | 'quiet' | 'danger'; big?: boolean; hint?: string; bg?: string; color?: string; busy?: boolean };
 
 export function Button({ label, onPress, kind = 'primary', big, hint, bg, color, busy }: BtnProps) {
   return (
     <Pressable
-      onPress={() => { tap(); onPress(); }}
+      onPress={() => { if (onPress() !== false) tap(); }}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={hint}

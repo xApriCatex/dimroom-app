@@ -4,13 +4,14 @@
 import { useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
-import { pastAttackTimes, SHAKY_MS } from './model';
+import { dateKey, type Entry, pastAttackTimes, SHAKY_MS, timeIsGuess } from './model';
 import { forgetOver, noteOver } from './rate';
-import { endAttack, isSaved, startAttack, updateEntry } from './store';
+import { endAttack, getData, isSaved, startAttack, together, updateDose, updateEntry } from './store';
 
-/** stopped: ended a moment ago. guessed: a past headache whose times are Dimroom's guess and have not been looked at yet.
- *  checked: its own page has been opened since, so there is nothing left to point out. */
-export type JustOver = { id: string; state: 'stopped' | 'guessed' | 'checked' };
+/** stopped: ended a moment ago, so the tap may have been a mistake or late. checked: a past headache, or one whose own page
+ *  has been opened since. Whether its times are still a guess is read from the headache itself (timeIsGuess), so the card
+ *  is right however they were settled. */
+export type JustOver = { id: string; state: 'stopped' | 'checked' };
 
 let just: JustOver | null = null;
 const listeners = new Set<() => void>();
@@ -31,9 +32,9 @@ AppState.addEventListener?.('change', s => { if (s === 'background') { movedAt =
 
 const success = (id: string) => { if (isSaved(`entry:${id}`)) noteOver(id); else forgetOver(); };
 
-/** "My headache has stopped": it ends now. */
-export function stopHeadache(id: string) {
-  if (justMoved()) return;
+/** "My headache has stopped": it ends now. False for a tap that was ignored. */
+export function stopHeadache(id: string): void | false {
+  if (justMoved()) return false;
   movedAt = performance.now();
   endAttack(id);
   success(id);
@@ -49,18 +50,37 @@ export function notStopped(id: string) {
   updateEntry(id, { endAt: null });
 }
 
-/** A headache from an earlier day, or earlier today, with a guessed time. No rating is asked while the time still needs a look. */
-export function addPastHeadache(severity: number, day: string): string {
-  const { id } = startAttack(severity, ...pastAttackTimes(day, Date.now()));
+/** A headache from an earlier day, or earlier today, from Today or the Calendar. Its times are a guess, marked as one until
+ *  the person settles them (setTimes), and no rating is asked before that. Nothing is saved, and null returned, for a day
+ *  that has not come yet: the phone's date can have moved back since the day was shown. */
+export function addPastHeadache(severity: number, day: string): string | null {
+  const now = Date.now();
+  if (day > dateKey(now)) return null;
+  const { id } = startAttack(severity, ...pastAttackTimes(day, now), day);
   forgetOver();
-  set({ id, state: 'guessed' });
+  set({ id, state: 'checked' });
   return id;
 }
 
-/** The person is opening this headache's own page, so its times are looked at from here on. */
-export function lookedAt(id: string) {
-  if (just?.id === id) set({ id, state: 'checked' });
-  success(id);
+/** The headache's own page is open, from the card, Recent or the Calendar: nothing is left for the card to point out. */
+export function lookedAt(id: string) { if (just?.id === id && just.state === 'stopped') set({ id, state: 'checked' }); }
+
+/** The times as the person sets them on the headache's own page; `{ day: null }` is "These times are right". Settling a
+ *  guess is the moment a past headache is written down as over; opening the page or setting the times again is not.
+ *  `movesDoses`: the times were a guess when the page opened, and so was the time of a medicine added on the guessed start:
+ *  it goes along to the real one. */
+export function setTimes(id: string, changes: Partial<Pick<Entry, 'startAt' | 'endAt' | 'day'>>, movesDoses = false) {
+  const find = () => getData().entries.find(e => e.id === id);
+  const old = find();
+  if (!old) return;
+  together(() => {
+    updateEntry(id, changes);
+    const startAt = find()!.startAt;
+    if (movesDoses && startAt !== old.startAt) {
+      getData().doses.filter(x => x.entryId === id && x.takenAt === old.startAt).forEach(x => updateDose(x.id, { takenAt: startAt }));
+    }
+  });
+  if (timeIsGuess(old) && !timeIsGuess(find())) success(id);
 }
 
 /** The next headache has begun. */

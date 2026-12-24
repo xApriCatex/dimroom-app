@@ -22,7 +22,8 @@ export function TimeField({ label, value, onChange, min, max }: Props) {
         accentColor={C.text}
         minimumDate={new Date(lowest(value, min))}
         maximumDate={max ? new Date(max) : undefined}
-        onChange={(_, d) => d && onChange(d.getTime())}
+        // Closing the picker reports the time it already showed: that is not a time the person set.
+        onChange={(event, d) => { if (d && event.type !== 'dismissed') onChange(d.getTime()); }}
         accessibilityLabel={label}
       />
     </View>

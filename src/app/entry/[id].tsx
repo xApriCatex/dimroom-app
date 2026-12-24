@@ -1,14 +1,14 @@
 // An entry: change the times and severity, add medicine, symptoms, possible triggers and notes. Everything saves as you go.
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { confirm, notify } from '@/components/confirm';
 import { fmtDay } from '@/components/entry-row';
 import { TimeField } from '@/components/time-field';
 import { Body, Button, Card, Chip, Chips, Field, H2, HEADING_MAX, Muted, NotFound, Screen } from '@/components/ui';
-import { stopHeadache } from '@/lib/just-over';
-import { dateKey, duration, entryDayMs, menuLabels, noonOf, ongoing, RELIEF_NAME, type Entry, type Relief } from '@/lib/model';
+import { lookedAt, setTimes, stopHeadache } from '@/lib/just-over';
+import { dateKey, doseTimeIsGuess, duration, entryDayMs, menuLabels, noonOf, ongoing, RELIEF_NAME, timeIsGuess, type Entry, type Relief } from '@/lib/model';
 import {
   addDose, removeDose, removeEntry, saveMedicine, together, toggleTag, updateDose, updateEntry, useData, useNow, useSavingIsOff,
 } from '@/lib/store';
@@ -30,10 +30,13 @@ export default function EntryScreen() {
   const e = d.entries.find(x => x.id === id);
   const [adding, setAdding] = useState(false);
   const [newMed, setNewMed] = useState('');
+  const [guessOnOpen] = useState(() => timeIsGuess(e));
+  useEffect(() => { lookedAt(id); }, [id]);
 
   if (!e) return off ? <Screen>{null}</Screen> : <NotFound message="This entry isn't in your diary. It may have been deleted." />;
 
   const isAttack = e.kind === 'attack';
+  const guess = timeIsGuess(e);
   const doses = d.doses.filter(x => x.entryId === e.id).sort((a, b) => a.takenAt - b.takenAt);
   const meds = d.medicines.filter(m => !m.hidden);
   // Rule 43cx: two medicines or symptoms of the same name (a restored file can hold them) are told apart, "Ibuprofen (2)".
@@ -71,7 +74,13 @@ export default function EntryScreen() {
 
       {isAttack && (
         <Card>
-          <TimeField label="Started" value={e.startAt} max={e.endAt ?? now} onChange={ms => updateEntry(e.id, { startAt: Math.min(ms, e.endAt ?? now) })} />
+          {guess && (
+            <>
+              <Body style={{ fontWeight: '600' }}>Time not known</Body>
+              <Muted>The times below are Dimroom's guess. Set the real ones if you remember them. If you don't, leave them: the day still counts, and your report says the time is not known.</Muted>
+            </>
+          )}
+          <TimeField label="Started" value={e.startAt} max={e.endAt ?? now} onChange={ms => setTimes(e.id, { startAt: Math.min(ms, e.endAt ?? now) }, guessOnOpen)} />
           {e.endAt === null ? (
             <>
               <Muted>Still going · {duration(now - e.startAt)} so far</Muted>
@@ -79,9 +88,11 @@ export default function EntryScreen() {
             </>
           ) : (
             <>
-              <TimeField label="Ended" value={e.endAt} min={e.startAt} max={Math.max(now, e.endAt)} onChange={ms => updateEntry(e.id, { endAt: Math.max(ms, e.startAt) })} />
-              <Muted>Lasted {duration(e.endAt - e.startAt)}</Muted>
-              {!otherRunning && (
+              <TimeField label="Ended" value={e.endAt} min={e.startAt} max={Math.max(now, e.endAt)} onChange={ms => setTimes(e.id, { endAt: Math.max(ms, e.startAt) })} />
+              {guess ? <Button label="These times are right" kind="quiet" onPress={() => setTimes(e.id, { day: null })} />
+                : <Muted>Lasted {duration(e.endAt - e.startAt)}</Muted>}
+              {/* Not on a guess: one still going would count from a start nobody gave. Setting the start brings it back. */}
+              {!otherRunning && !guess && (
                 <Pressable onPress={() => updateEntry(e.id, { endAt: null })} accessibilityRole="button" hitSlop={8}>
                   <Text style={st.link}>It hasn't stopped yet</Text>
                 </Pressable>
@@ -110,6 +121,7 @@ export default function EntryScreen() {
               </Pressable>
             </View>
             <TimeField label="Taken" value={x.takenAt} max={Math.max(now, x.takenAt)} onChange={ms => updateDose(x.id, { takenAt: ms })} />
+            {doseTimeIsGuess(x, e) && <Muted>Time not known</Muted>}
             <Chips>
               {(['good', 'partial', 'none'] as Relief[]).map(r => (
                 <Chip key={r} flex label={RELIEF_NAME[r!]} on={x.relief === r} onPress={() => updateDose(x.id, { relief: x.relief === r ? null : r })} />

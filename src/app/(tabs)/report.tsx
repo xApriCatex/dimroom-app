@@ -76,7 +76,7 @@ export default function Report() {
       {plus ? (
         <Button label={busy ? 'Stop waiting for the PDF' : 'Create and share PDF'} big busy={busy} onPress={() => {
           if (!busy) void make();
-          else if (performance.now() - since.current > 1000) { job.current++; setBusy(false); }
+          else if (performance.now() - since.current > 1000) { job.current++; setBusy(false); } else return false;
         }} />
       ) : (
         <Button label="Get Plus to create the PDF" big onPress={() => router.push('/plus')} />
