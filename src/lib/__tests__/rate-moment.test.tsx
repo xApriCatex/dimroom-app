@@ -38,7 +38,7 @@ jest.mock('expo-router', () => ({
 jest.mock('expo-symbols', () => ({ SymbolView: () => null }));
 jest.mock('expo-haptics', () => ({ impactAsync: () => {}, selectionAsync: () => {}, notificationAsync: () => {} }));
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
-jest.mock('@/components/confirm', () => ({ notify: (title: string) => { mockTold.push(title); }, confirm: () => Promise.resolve(false) }));
+jest.mock('@/components/confirm', () => ({ notify: (title: string) => { mockTold?.push(title); }, confirm: () => Promise.resolve(false) }));
 jest.mock('@/components/time-field', () => ({ TimeField: () => null }));
 jest.mock('@/lib/plus', () => ({ usePlus: () => ({ has: false }), plusNow: () => false }));
 
@@ -63,6 +63,7 @@ const show = (on: boolean) => act(async () => { mockFocus.on = on; mockFocus.set
 beforeEach(() => {
   jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
   jest.replaceProperty(AppState, 'currentState', 'active');
+  phoneTells.forEach(f => f('background')); // each test is an app just opened
   mockAsked.n = 0; mockFocus.on = true; mockFocus.set.clear(); mockWrites.fail = mockWrites.failMark = false; mockTold.length = 0; setCleanupStatus('idle');
 });
 afterEach(() => { jest.useRealTimers(); jest.restoreAllMocks(); });

@@ -20,12 +20,14 @@ function set(next: JustOver | null) {
 }
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
 export const useJustOver = () => useSyncExternalStore(subscribe, () => just, () => just);
-AppState.addEventListener?.('change', s => { if (s === 'background') set(null); });
 
 // The buttons on Today change places when a headache stops, or is taken back. The second half of a shaky double tap would
 // press whatever is now under the finger, so for a moment nothing here answers.
 let movedAt = -Infinity; // steady clock (43cm)
 export const justMoved = () => performance.now() - movedAt < SHAKY_MS;
+
+// Once the phone is put away the card has done its work: the headache is under Recent.
+AppState.addEventListener?.('change', s => { if (s === 'background') { movedAt = -Infinity; set(null); } });
 
 const success = (id: string) => { if (isSaved(`entry:${id}`)) noteOver(id); else forgetOver(); };
 

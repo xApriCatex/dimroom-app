@@ -61,6 +61,7 @@ test('marks first, then asks; asks nothing when the mark is not saved', async ()
   const saved: number[][] = [];
   await settle(askIfCalm(() => diary(n(3)), () => false));
   expect(mockAsked).toEqual([]);
+  noteOver('e0'); // a refused mark ends that moment; the next headache's end asks
   await settle(askIfCalm(() => diary(n(12)), a => { saved.push(a); expect(mockAsked).toEqual([]); return true; }));
   expect(saved).toEqual([[1, 10]]);
   expect(mockAsked).toEqual([1]);
