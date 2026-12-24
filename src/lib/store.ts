@@ -133,8 +133,20 @@ export function useUnsaved(): ReadonlySet<string> {
   return useSyncExternalStore(subscribe, () => unsaved, () => unsaved);
 }
 
-/** True once a row ("setting:rateAsked") is on the phone: not waiting in the unsaved queue, and saving is on. */
+/** True once a row ("entry:<id>") is on the phone: not waiting in the unsaved queue, and saving is on. */
 export const isSaved = (key: string) => !unreadable && !pending.has(key);
+
+/** True when nothing is waiting to be saved and saving is on. */
+export const allSaved = () => !unreadable && !pending.size;
+
+/** Saves the app's own note that a rating was asked for (43fx): now, or not at all. A refused write is not queued, not
+ *  shown as unsaved and not kept in memory, so "asked" is never remembered when nobody was asked. */
+export function saveRateAsked(asked: number[]): boolean {
+  if (!allSaved()) return false;
+  try { raw.batch([{ kind: 'setting', key: 'rateAsked', value: asked }]); } catch { return false; }
+  commit({ settings: { ...data.settings, rateAsked: asked } });
+  return true;
+}
 
 /** True while the diary on the phone could not be read and saving is off. */
 export const savingIsOff = () => unreadable;
