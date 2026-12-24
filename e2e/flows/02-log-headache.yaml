@@ -58,9 +58,10 @@ name: Log a headache, add medicine and a note, end it
 - tapOn: "My headache has stopped"
 # This flow also runs on the version live on the store. 1.0.3 may ask for a rating here (Apple's own sheet): say Not Now,
 # as a person would. From 1.1.0 a headache of under five minutes asks for nothing; flow 07 meets the request.
+# It is a program of Apple's that has to start first: 28 seconds on a slow Mac (Cratebox, run 51534661864).
 - extendedWaitUntil:
     visible: "Not Now"
-    timeout: 6000
+    timeout: 60000
     optional: true
 - runFlow:
     when:

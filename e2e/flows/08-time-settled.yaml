@@ -27,9 +27,10 @@ name: A guessed time settled later, from Recent
 - tapOn: "Done"
 # The time is settled and Today is back: the app asks for a rating (Apple's own sheet). Say Not Now, as a person would. The
 # simulator may show nothing, so the sheet is not required; run.sh checks that it was asked for.
+# It is a program of Apple's that has to start first: 28 seconds on a slow Mac (Cratebox, run 51534661864).
 - extendedWaitUntil:
     visible: "Not Now"
-    timeout: 10000
+    timeout: 90000
     optional: true
 - runFlow:
     when:
@@ -39,7 +40,7 @@ name: A guessed time settled later, from Recent
       - tapOn: "Not Now"
 - extendedWaitUntil:
     visible: "Log a headache"
-    timeout: 15000
+    timeout: 60000
 - scrollUntilVisible:
     element: ".* · 2 h, Mild"
     direction: DOWN
