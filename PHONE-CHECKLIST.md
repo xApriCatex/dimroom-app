@@ -3,7 +3,9 @@
 Things only a real iPhone can show. Tick them in Expo Go after each version. Tell Claude what looked wrong (a screenshot helps).
 
 ## Every version (5 minutes)
-- [ ] Log a headache in two taps; change severity; tap "My headache has stopped".
+- [ ] Log a headache in two taps; change severity; tap "My headache has stopped": Today says it is saved and how long it lasted.
+- [ ] From a fresh install: "I have a headache now", then how bad: Today opens with it running, with no flash of the welcome.
+- [ ] With an empty diary: "Add a past headache", a day, how bad: the sheet closes and Today says the time is a guess.
 - [ ] Open an entry: change the start time, add a medicine and how well it helped, tap a symptom and a trigger, write a note. Close and reopen: it's all still there.
 - [ ] Delete an entry, then tap Undo on Today. It comes back with its medicine.
 - [ ] Calendar: days shade by severity, a dot shows medicine days; "Add a headache on this day" works for a past day.

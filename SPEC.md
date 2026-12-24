@@ -34,7 +34,12 @@ In:
 - CSV export of everything (free).
 - Settings: medicines, symptom and trigger lists (add, rename, hide), daily mode on/off, haptics on/off, export, backup file
   (save and restore through the share sheet), delete all data, privacy, about.
-- First run: one question ("Do you get attacks, a daily headache, or both?") sets the mode; optional "add your medicines". Skippable.
+- First run: "I have a headache now" goes straight to "How bad is it?" and saves it running, with no questions first. Otherwise one
+  question ("Do you get attacks, a daily headache, or both?") sets the mode; optional "add your medicines". Skippable.
+- An empty Today offers "Add a past headache" (which day, how bad); its time is a guess and is called one until its page is opened.
+- After "My headache has stopped", Today says it is saved and how long it lasted, with one tap to put the time right or take it back.
+- Apple's rating prompt, once at the first headache written down as over and once at the tenth, back on Today with everything saved
+  (`src/lib/rate.ts`). Never on opening, mid-headache, after a failed save or after a headache of under five minutes.
 
 Later (needs a development build or the paid Apple account; see `PLAYBOOK-build.md`):
 - Home-screen and Lock Screen widget, Control Center control, app-icon quick action ("Log a headache" without opening the app).
