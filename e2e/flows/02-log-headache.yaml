@@ -55,7 +55,8 @@ name: Log a headache, add medicine and a note, end it
     visible: "My headache has stopped"
     timeout: 15000
 - tapOn: "My headache has stopped"
-# The first headache is over: the app may ask for a rating (Apple's own sheet). Say Not Now, as a person would.
+# This flow also runs on the version live on the store. 1.0.3 may ask for a rating here (Apple's own sheet): say Not Now,
+# as a person would. From 1.1.0 a headache of under five minutes asks for nothing; flow 07 meets the request.
 - extendedWaitUntil:
     visible: "Not Now"
     timeout: 6000
@@ -69,6 +70,10 @@ name: Log a headache, add medicine and a note, end it
 - extendedWaitUntil:
     visible: "Log a headache"
     timeout: 15000
+- scrollUntilVisible:
+    element: ".*Moderate, medicine taken"
+    direction: DOWN
+    timeout: 20000
 - assertVisible: "Recent"
 - assertVisible: ".*Moderate, medicine taken"
 - assertNotVisible: "Headache saved · still going"

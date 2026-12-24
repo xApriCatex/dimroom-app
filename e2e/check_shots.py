@@ -17,7 +17,8 @@ from PIL import Image
 FLOOR = 0.02
 EXPECTED = ['01-welcome', '02-medicine-added', '03-today-empty', '04-how-bad', '05-headache-running', '06-entry-details',
             '07-today-recent', '08-settings', '09-medicine-limit', '10-report-locked', '11-plus', '12-plus-after-restore',
-            '13-calendar', '14-today-after-restart', '15-entry-after-restart']
+            '13-calendar', '14-today-after-restart', '15-entry-after-restart', '16-headache-now', '17-first-headache-running',
+            '18-headache-stopped', '19-today-most-days', '20-which-day', '21-past-headache-saved', '22-past-headache-looked-at']
 
 
 def ink(path):

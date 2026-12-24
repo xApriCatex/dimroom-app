@@ -1,0 +1,77 @@
+# Someone who opens Dimroom for the first time with no headache today, and has one most days: logging is free and comes
+# before the words about Plus, and a headache from yesterday can be added in three taps. Its time is a guess until they
+# have looked at it; only then may the app ask for a rating.
+# run.sh then checks the database holds that one headache, on yesterday, and that the rating was asked for once.
+appId: app.dimroom
+name: First run without a headache, a past one added
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+# The first launch after an install (43gt).
+- extendedWaitUntil:
+    visible: "Welcome to Dimroom"
+    timeout: 120000
+- tapOn: "A headache most days"
+- extendedWaitUntil:
+    visible: "Your medicines"
+    timeout: 15000
+- tapOn: "Skip for now"
+- extendedWaitUntil:
+    visible: "Log a headache"
+    timeout: 30000
+- assertVisible: "Had one in the last few days\\?.*"
+- scrollUntilVisible:
+    element: "A headache most days\\? Log it once and leave it running.*"
+    direction: DOWN
+    timeout: 20000
+- takeScreenshot: 19-today-most-days
+- scrollUntilVisible:
+    element: "Add a past headache"
+    direction: UP
+    timeout: 20000
+- tapOn: "Add a past headache"
+- extendedWaitUntil:
+    visible: "Which day was it\\?"
+    timeout: 15000
+- assertVisible: "Earlier today"
+- takeScreenshot: 20-which-day
+# These buttons, and the next ones, ignore a tap in their first half second (the second half of a shaky double tap).
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn: "Yesterday, .*"
+- extendedWaitUntil:
+    visible: "How bad was it\\?"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn: "Mild"
+- extendedWaitUntil:
+    visible: "Saved for .*"
+    timeout: 15000
+- assertVisible: ".*The time is a guess, .*"
+- assertNotVisible: "It hasn't stopped yet"
+- takeScreenshot: 21-past-headache-saved
+- tapOn: "Set the time or add details"
+- extendedWaitUntil:
+    visible: "Medicine taken"
+    timeout: 15000
+- tapOn: "Done"
+# The times have been looked at and Today is back: the app asks for a rating (Apple's own sheet). Say Not Now, as a
+# person would. The simulator may show nothing, so the sheet is not required; run.sh checks that it was asked for.
+- extendedWaitUntil:
+    visible: "Not Now"
+    timeout: 10000
+    optional: true
+- runFlow:
+    when:
+      visible: "Not Now"
+    commands:
+      - takeScreenshot: rating-sheet
+      - tapOn: "Not Now"
+- extendedWaitUntil:
+    visible: "Log a headache"
+    timeout: 15000
+- assertVisible: "Saved\\. It lasted 2 h.*"
+- assertNotVisible: ".*The time is a guess, .*"
+- takeScreenshot: 22-past-headache-looked-at

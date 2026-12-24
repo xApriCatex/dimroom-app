@@ -178,7 +178,7 @@ python3 "$HERE/check_same.py" --selftest || { echo "ROBOT RUN FAILED: check_same
 python3 "$HERE/scan_log.py" --selftest || { echo "ROBOT RUN FAILED: scan_log.py misjudged its samples"; exit 1; }
 
 # The flows, in order (APP-CHECKLIST 43ag): every one must exist and run, and a flow file not in this list fails.
-FLOWS="01-first-run 02-log-headache 03-medicine-limit 04-plus-locked 05-after-restart"
+FLOWS="01-first-run 02-log-headache 03-medicine-limit 04-plus-locked 05-after-restart 06-headache-now 07-past-headache"
 FAILED=0
 for X in "$HERE"/flows/*.yaml; do
   case " $FLOWS " in *" $(basename "$X" .yaml) "*) ;; *) echo "FAILED: flow $(basename "$X") is not in the list in run.sh"; FAILED=1 ;; esac
@@ -260,6 +260,16 @@ for F in $FLOWS; do
     05-*)
       # Closed and opened again: every field of every diary row exactly as before.
       python3 "$HERE/check_same.py" same "$(db)" "$OUT/diary-after-03.json" "${DIARY[@]}" || FAILED=1 ;;
+    # 06 and 07 each start from a wiped app, as a new person does; every check on the older diary is done by then.
+    06-*)
+      check_rows "holds the one severe headache, ended again after the stop was taken back" "attack|3|1;" \
+        "select kind, severity, end_at is not null from entry" || FAILED=1
+      check_rows "counts the first run as done" "true;" "select value from setting where key = 'onboarded'" || FAILED=1
+      check_rows "asked for no rating after a headache of a few seconds" "0;" "select count(*) from setting where key = 'rateAsked'" || FAILED=1 ;;
+    07-*)
+      check_rows "holds the one mild headache, two hours long, on yesterday" "attack|1|120|1;" \
+        "select kind, severity, (end_at - start_at) / 60000, date(start_at / 1000, 'unixepoch', 'localtime') between date('now', 'localtime', '-2 days') and date('now', 'localtime', '-1 day') from entry" || FAILED=1
+      check_rows "asked for the rating once, at the first headache" "[1];" "select value from setting where key = 'rateAsked'" || FAILED=1 ;;
   esac
 done
 
