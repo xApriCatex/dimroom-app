@@ -248,7 +248,7 @@ test('(c) a save refused during the wait, or a warning on the screen, cancels it
   await fireEvent.press(s.getByText('My headache has stopped'));
   await later(700);
   mockWrites.fail = true;
-  await act(async () => { store.setSetting('haptics', true); });
+  await act(async () => { store.setSetting('reportNotes', 'x'); });
   await later(10_000);
   mockWrites.fail = false;
   await act(async () => { store.retryPending(); setCleanupStatus('failed'); begin(2); });
