@@ -268,12 +268,12 @@ test('(c) a save refused during the wait, or a warning on the screen, cancels it
   expect(store.getData().settings.rateAsked).toBeUndefined();
 });
 
-/** A headache's own page, opened from Recent (or anywhere else) while Today is behind it; `then` returns to Today. */
-async function onItsPage(id: string, use: (page: Awaited<ReturnType<typeof render>>) => Promise<void>) {
+/** A headache's own page, opened from Recent (or anywhere else) while Today is behind it; `visit` is what is done there, then back to Today. */
+async function onItsPage(id: string, visit: (page: Awaited<ReturnType<typeof render>>) => Promise<void>) {
   await show(false);
   mockParams.id = id;
   const page = await render(<EntryScreen />);
-  await use(page);
+  await visit(page);
   await page.unmount();
   await show(true);
 }
