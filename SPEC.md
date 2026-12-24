@@ -36,10 +36,13 @@ In:
   (save and restore through the share sheet), delete all data, privacy, about.
 - First run: "I have a headache now" goes straight to "How bad is it?" and saves it running, with no questions first. Otherwise one
   question ("Do you get attacks, a daily headache, or both?") sets the mode; optional "add your medicines". Skippable.
-- An empty Today offers "Add a past headache" (which day, how bad); its time is a guess and is called one until its page is opened.
+- An empty Today offers "Add a past headache" (which day, how bad), as does a past day on the Calendar. Its time, 12:00 to 14:00, is
+  Dimroom's guess and stays marked as one until the person sets the times or says they are right. Until then every page, list, the PDF and
+  the spreadsheet say the time is not known, and no length counts it; the day itself counts. Leaving it is fine: nothing asks again.
 - After "My headache has stopped", Today says it is saved and how long it lasted, with one tap to put the time right or take it back.
-- Apple's rating prompt, once at the first headache written down as over and once at the tenth, back on Today with everything saved
-  (`src/lib/rate.ts`). Never on opening, mid-headache, after a failed save or after a headache of under five minutes.
+- Apple's rating prompt, once at the first real headache written down as over and once at the tenth, back on Today with everything saved
+  (`src/lib/rate.ts`). Real = five minutes or longer, with times the person gave. Never on opening, mid-headache or after a failed save.
+- Days a month only once the diary covers 28 days in the period; before that the Report tab and the PDF show plain counts.
 
 Later (needs a development build or the paid Apple account; see `PLAYBOOK-build.md`):
 - Home-screen and Lock Screen widget, Control Center control, app-icon quick action ("Log a headache" without opening the app).
@@ -65,7 +68,8 @@ Navigation: three tabs (Today, Calendar, Report) plus a settings button on Today
 
 ## Data (stored on the phone in SQLite)
 - `entry`: id, kind (attack | day), start_at, end_at (empty while ongoing), severity (1-3 for attacks, 0-3 for days),
-  day (date, for daily ratings), notes, created_at, updated_at.
+  day (date: the day a daily rating is for; on a headache, the day the person chose while its times are still Dimroom's guess, empty once
+  settled), notes, created_at, updated_at.
 - `medicine`: id, name, monthly_limit_days (optional), hidden.
 - `dose`: id, entry_id (optional), medicine_id, taken_at, relief (good | partial | none | empty).
 - `tag`: id, type (symptom | trigger), label, hidden. Seeded: light, sound, nausea, aura, vomiting, neck pain, dizziness;
