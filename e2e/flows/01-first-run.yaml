@@ -5,6 +5,7 @@ name: First run sets the mode and adds a medicine
 ---
 - launchApp:
     clearState: true
+    stopApp: false
     clearKeychain: true
 - extendedWaitUntil:
     visible: "Welcome to Dimroom"

@@ -3,7 +3,8 @@
 appId: app.dimroom
 name: Log a headache, add medicine and a note, end it
 ---
-- launchApp
+- launchApp:
+    stopApp: false
 - extendedWaitUntil:
     visible: "Log a headache"
     timeout: 60000
