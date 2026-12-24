@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { notify } from '@/components/confirm';
 import { useCleanupStatus } from '@/lib/cleanup-status';
+import { SHAKY_MS } from '@/lib/model';
 import { finishCleanup } from '@/lib/share';
 import { getData, retryPending, retryRead, useSavingIsOff, useUnsaved } from '@/lib/store';
 import { C, F, S } from '@/theme';
@@ -24,10 +25,10 @@ export const HEADING_MAX = 1.6;
 
 /** False for a moment after something appears, so the second half of a shaky double tap does not press the button that has
  *  just taken the place of the one tapped. */
-export function useSettled(ms = 700) {
+export function useSettled() {
   const since = useRef(Infinity);
   useEffect(() => { since.current = performance.now(); }, []);
-  return () => performance.now() - since.current >= ms;
+  return () => performance.now() - since.current >= SHAKY_MS;
 }
 
 /** One short, consistent tap on save (switchable in Settings). */

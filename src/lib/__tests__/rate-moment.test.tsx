@@ -9,18 +9,21 @@ import Today from '../../app/(tabs)/index';
 import EntryScreen from '../../app/entry/[id]';
 import type { Data, Entry } from '../model';
 import { forgetOver } from '../rate';
+import { setCleanupStatus } from '../cleanup-status';
+import { addPastHeadache } from '../just-over';
 import * as store from '../store';
 
 const HOUR = 3_600_000;
 const mockAsked = { n: 0 };
 const mockFocus = { on: true, set: new Set<() => void>() };
 const mockParams = { id: '' };
-const mockWrites = { fail: false };
+const mockWrites = { fail: false, failMark: false };
+const mockTold: string[] = [];
 jest.mock('expo-store-review', () => ({ isAvailableAsync: async () => true, requestReview: async () => { mockAsked.n++; } }));
 jest.mock('../db', () => ({
   loadAll: () => ({ entries: [], medicines: [], doses: [], tags: [], settings: {} }),
   put: () => {}, del: () => {}, putSetting: () => {}, replaceAll: () => true, repairs: () => 0,
-  batch: () => { if (mockWrites.fail) throw new Error('database or disk is full'); },
+  batch: (ops: { key?: string }[]) => { if (mockWrites.fail || (mockWrites.failMark && ops.some(o => o.key === 'rateAsked'))) throw new Error('database or disk is full'); },
 }));
 // useFocusEffect as the phone runs it: the effect runs while the screen is showing, and is undone when it is left.
 jest.mock('expo-router', () => ({
@@ -35,7 +38,7 @@ jest.mock('expo-router', () => ({
 jest.mock('expo-symbols', () => ({ SymbolView: () => null }));
 jest.mock('expo-haptics', () => ({ impactAsync: () => {}, selectionAsync: () => {}, notificationAsync: () => {} }));
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
-jest.mock('@/components/confirm', () => ({ notify: () => {}, confirm: () => Promise.resolve(false) }));
+jest.mock('@/components/confirm', () => ({ notify: (title: string) => { mockTold.push(title); }, confirm: () => Promise.resolve(false) }));
 jest.mock('@/components/time-field', () => ({ TimeField: () => null }));
 jest.mock('@/lib/plus', () => ({ usePlus: () => ({ has: false }), plusNow: () => false }));
 
@@ -49,20 +52,25 @@ function open(entries: Entry[], rateAsked?: number[]) {
   expect(store.replaceAllData({ entries, medicines: [], doses: [], tags: [{ id: 't', type: 'symptom', label: 'Aura', hidden: false, sort: 0 }], settings })).toBe(true);
 }
 
+/** A headache that began an hour ago and is still going. */
+const begin = (severity: number) => store.startAttack(severity, Date.now() - HOUR);
+// What the phone tells the app when it is left, locked or opened again.
+const phoneTells = (AppState.addEventListener as unknown as jest.Mock).mock.calls.filter(c => c[0] === 'change').map(c => c[1] as (s: string) => void);
+const phone = (state: string) => act(async () => { phoneTells.forEach(f => f(state)); });
 const later = (ms: number) => act(async () => { await jest.advanceTimersByTimeAsync(ms); });
 const show = (on: boolean) => act(async () => { mockFocus.on = on; mockFocus.set.forEach(l => l()); });
 
 beforeEach(() => {
   jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
   jest.replaceProperty(AppState, 'currentState', 'active');
-  mockAsked.n = 0; mockFocus.on = true; mockFocus.set.clear(); mockWrites.fail = false;
+  mockAsked.n = 0; mockFocus.on = true; mockFocus.set.clear(); mockWrites.fail = mockWrites.failMark = false; mockTold.length = 0; setCleanupStatus('idle');
 });
 afterEach(() => { jest.useRealTimers(); jest.restoreAllMocks(); });
 
 test('the first headache, tapped as stopped: asked once Today has settled, once', async () => {
   open([]);
   const s = await render(<Today />);
-  await act(async () => { store.startAttack(2); });
+  await act(async () => { begin(2); });
   await later(5000);
   expect(mockAsked.n).toBe(0); // still going
   await fireEvent.press(s.getByText('My headache has stopped'));
@@ -71,7 +79,7 @@ test('the first headache, tapped as stopped: asked once Today has settled, once'
   await later(1000);
   expect(mockAsked.n).toBe(1);
   expect(store.getData().settings.rateAsked).toEqual([1]);
-  await act(async () => { store.startAttack(3); });
+  await act(async () => { begin(3); });
   await fireEvent.press(s.getByText('My headache has stopped'));
   await later(5000);
   expect(mockAsked.n).toBe(1); // the second headache asks nothing
@@ -89,7 +97,7 @@ test('asked by the older version at 3: not again at the first, only at the tenth
   const s = await render(<Today />);
   for (let n = 6; n <= 10; n++) {
     expect(mockAsked.n).toBe(0);
-    await act(async () => { store.startAttack(1); });
+    await act(async () => { begin(1); });
     await fireEvent.press(s.getByText('My headache has stopped'));
     await later(5000);
   }
@@ -100,7 +108,7 @@ test('asked by the older version at 3: not again at the first, only at the tenth
 test('Today left before it settled: nothing is asked then, and it comes when Today is shown again', async () => {
   open([]);
   const s = await render(<Today />);
-  await act(async () => { store.startAttack(2); });
+  await act(async () => { begin(2); });
   await fireEvent.press(s.getByText('My headache has stopped'));
   await later(500);
   await show(false); // opened the entry to add a note
@@ -114,7 +122,7 @@ test('Today left before it settled: nothing is asked then, and it comes when Tod
 test('a headache that begins during the wait cancels it', async () => {
   open([]);
   const s = await render(<Today />);
-  await act(async () => { store.startAttack(2); });
+  await act(async () => { begin(2); });
   await fireEvent.press(s.getByText('My headache has stopped'));
   await later(700);
   await act(async () => { store.startAttack(3); });
@@ -125,7 +133,7 @@ test('a headache that begins during the wait cancels it', async () => {
 test('the next headache begun and then deleted does not bring the one before back', async () => {
   open([]);
   const s = await render(<Today />);
-  await act(async () => { store.startAttack(2); });
+  await act(async () => { begin(2); });
   await fireEvent.press(s.getByText('My headache has stopped'));
   await later(700);
   await act(async () => { mockParams.id = store.startAttack(3).id; });
@@ -137,7 +145,7 @@ test('the next headache begun and then deleted does not bring the one before bac
 test('nothing is asked while an entry could not be saved', async () => {
   open([]);
   const s = await render(<Today />);
-  await act(async () => { store.startAttack(2); });
+  await act(async () => { begin(2); });
   mockWrites.fail = true;
   await fireEvent.press(s.getByText('My headache has stopped'));
   await later(10_000);
@@ -152,7 +160,7 @@ test.each(['calendar', 'entry'])('a past headache added, or one ended on its own
     const s = await render(<Calendar />);
     await fireEvent.press(s.getByText('Add a headache on this day'));
   } else {
-    await act(async () => { mockParams.id = store.startAttack(2).id; });
+    await act(async () => { mockParams.id = begin(2).id; });
     const s = await render(<EntryScreen />);
     await fireEvent.press(s.getByText('It stopped just now'));
   }
@@ -161,4 +169,145 @@ test.each(['calendar', 'entry'])('a past headache added, or one ended on its own
   await show(true);
   await later(2000);
   expect(mockAsked.n).toBe(1);
+});
+
+test.each(['inactive', 'background'])('(a) the phone is locked or the app left before the ask (%s): dropped for good, and earned again by the next headache', async state => {
+  expect(phoneTells.length).toBeGreaterThan(0);
+  open([]);
+  const s = await render(<Today />);
+  await act(async () => { begin(2); });
+  await fireEvent.press(s.getByText('My headache has stopped'));
+  await later(500);
+  await phone(state);
+  await later(3 * HOUR);
+  await phone('active');
+  await later(5000);
+  await show(false); // hours later: a look at the calendar, and back
+  await show(true);
+  await later(5000);
+  expect(mockAsked.n).toBe(0);
+  expect(store.getData().settings.rateAsked).toBeUndefined();
+  await act(async () => { begin(2); });
+  await fireEvent.press(s.getByText('My headache has stopped'));
+  await later(5000);
+  expect(mockAsked.n).toBe(1);
+});
+
+test('(a) the app stays open on another screen: ten minutes later it is no longer that moment', async () => {
+  open([]);
+  const s = await render(<Today />);
+  await act(async () => { begin(2); });
+  await fireEvent.press(s.getByText('My headache has stopped'));
+  await show(false);
+  await later(11 * 60_000);
+  await show(true);
+  await later(5000);
+  expect(mockAsked.n).toBe(0);
+  expect(store.getData().settings.rateAsked).toBeUndefined();
+});
+
+test('(b) the phone refuses to save "asked": nobody is asked, nothing is remembered as asked, no warning, and the next headache asks', async () => {
+  open([]);
+  const s = await render(<Today />);
+  mockWrites.failMark = true;
+  await act(async () => { begin(2); });
+  await fireEvent.press(s.getByText('My headache has stopped'));
+  await later(60_000);
+  expect(mockAsked.n).toBe(0);
+  expect(store.getData().settings.rateAsked).toBeUndefined();
+  expect(mockTold).toEqual([]);
+  expect(store.allSaved()).toBe(true);
+  mockWrites.failMark = false;
+  await act(async () => { store.retryPending(); });
+  await act(async () => { begin(2); });
+  await fireEvent.press(s.getByText('My headache has stopped'));
+  await later(5000);
+  expect(mockAsked.n).toBe(1);
+  expect(store.getData().settings.rateAsked).toEqual([1]);
+});
+
+test('(c) the end was refused by the phone and saved later: still not a success to ask about', async () => {
+  open([]);
+  const s = await render(<Today />);
+  await act(async () => { begin(2); });
+  mockWrites.fail = true;
+  await fireEvent.press(s.getByText('My headache has stopped'));
+  await later(1000);
+  mockWrites.fail = false;
+  await act(async () => { store.retryPending(); });
+  await later(10_000);
+  expect(store.allSaved()).toBe(true);
+  expect(mockAsked.n).toBe(0);
+});
+
+test('(c) a save refused during the wait, or a warning on the screen, cancels it', async () => {
+  open([]);
+  const s = await render(<Today />);
+  await act(async () => { begin(2); });
+  await fireEvent.press(s.getByText('My headache has stopped'));
+  await later(700);
+  mockWrites.fail = true;
+  await act(async () => { store.setSetting('haptics', true); });
+  await later(10_000);
+  mockWrites.fail = false;
+  await act(async () => { store.retryPending(); setCleanupStatus('failed'); begin(2); });
+  await fireEvent.press(s.getByText('My headache has stopped'));
+  await later(10_000);
+  expect(mockAsked.n).toBe(0);
+  expect(store.getData().settings.rateAsked).toBeUndefined();
+});
+
+test('(c) a past headache with a guessed time: asked only once its own page was opened and Today is back', async () => {
+  open([]);
+  const s = await render(<Today />);
+  await act(async () => { addPastHeadache(3, new Date(Date.now() - 48 * HOUR).toLocaleDateString('en-CA')); });
+  await later(10_000);
+  expect(mockAsked.n).toBe(0);
+  await fireEvent.press(s.getByText('Set the time or add details'));
+  await show(false);
+  await later(5000);
+  expect(mockAsked.n).toBe(0);
+  await show(true);
+  await later(2000);
+  expect(mockAsked.n).toBe(1);
+});
+
+test('trying the buttons (over in under five minutes) asks nothing and does not use up the first ask', async () => {
+  open([]);
+  const s = await render(<Today />);
+  await act(async () => { store.startAttack(2); });
+  await later(4 * 60_000);
+  await fireEvent.press(s.getByText('My headache has stopped'));
+  await later(10_000);
+  expect(mockAsked.n).toBe(0);
+  expect(store.getData().settings.rateAsked).toBeUndefined();
+  await act(async () => { begin(2); });
+  await fireEvent.press(s.getByText('My headache has stopped'));
+  await later(5000);
+  expect(mockAsked.n).toBe(1);
+});
+
+test.each([0, 1, 2, 5, 12])('updating from the live version with %d headaches: opening, tabs and coming back ask nothing', async n => {
+  open(past(n), n >= 3 ? [3] : undefined);
+  await render(<Today />);
+  await later(5000);
+  await show(false);
+  await show(true);
+  await phone('background');
+  await later(HOUR);
+  await phone('active');
+  await later(5000);
+  expect(mockAsked.n).toBe(0);
+});
+
+test('a stop taken back during the wait asks nothing', async () => {
+  open([]);
+  const s = await render(<Today />);
+  await act(async () => { begin(2); });
+  await fireEvent.press(s.getByText('My headache has stopped'));
+  await later(1000);
+  await fireEvent.press(s.getByText("It hasn't stopped yet"));
+  await later(10_000);
+  expect(mockAsked.n).toBe(0);
+  expect(store.getData().entries[0].endAt).toBeNull();
 });

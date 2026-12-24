@@ -4,12 +4,13 @@
 import { useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
-import { pastAttackTimes } from './model';
+import { pastAttackTimes, SHAKY_MS } from './model';
 import { forgetOver, noteOver } from './rate';
 import { endAttack, isSaved, startAttack, updateEntry } from './store';
 
-/** `guessed`: a past headache whose times are Dimroom's guess and have not been looked at yet. */
-export type JustOver = { id: string; guessed: boolean };
+/** stopped: ended a moment ago. guessed: a past headache whose times are Dimroom's guess and have not been looked at yet.
+ *  checked: its own page has been opened since, so there is nothing left to point out. */
+export type JustOver = { id: string; state: 'stopped' | 'guessed' | 'checked' };
 
 let just: JustOver | null = null;
 const listeners = new Set<() => void>();
@@ -21,17 +22,26 @@ const subscribe = (l: () => void) => { listeners.add(l); return () => { listener
 export const useJustOver = () => useSyncExternalStore(subscribe, () => just, () => just);
 AppState.addEventListener?.('change', s => { if (s === 'background') set(null); });
 
+// The buttons on Today change places when a headache stops, or is taken back. The second half of a shaky double tap would
+// press whatever is now under the finger, so for a moment nothing here answers.
+let movedAt = -Infinity; // steady clock (43cm)
+export const justMoved = () => performance.now() - movedAt < SHAKY_MS;
+
 const success = (id: string) => { if (isSaved(`entry:${id}`)) noteOver(id); else forgetOver(); };
 
 /** "My headache has stopped": it ends now. */
 export function stopHeadache(id: string) {
+  if (justMoved()) return;
+  movedAt = performance.now();
   endAttack(id);
   success(id);
-  set({ id, guessed: false });
+  set({ id, state: 'stopped' });
 }
 
 /** "It hasn't stopped yet": a stop tapped by mistake is taken back. */
 export function notStopped(id: string) {
+  if (justMoved()) return;
+  movedAt = performance.now();
   forgetOver();
   set(null);
   updateEntry(id, { endAt: null });
@@ -41,13 +51,13 @@ export function notStopped(id: string) {
 export function addPastHeadache(severity: number, day: string): string {
   const { id } = startAttack(severity, ...pastAttackTimes(day, Date.now()));
   forgetOver();
-  set({ id, guessed: true });
+  set({ id, state: 'guessed' });
   return id;
 }
 
 /** The person is opening this headache's own page, so its times are looked at from here on. */
 export function lookedAt(id: string) {
-  if (just?.id === id && just.guessed) set({ id, guessed: false });
+  if (just?.id === id) set({ id, state: 'checked' });
   success(id);
 }
 

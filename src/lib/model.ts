@@ -28,6 +28,8 @@ export const SEED_TRIGGERS = ['Poor sleep', 'Period', 'Missed meal', 'Stress', '
 export const RELIEF_NAME: Record<string, string> = { good: 'Helped', partial: 'Helped a bit', none: "Didn't help" };
 
 export const HOUR = 3_600_000;
+/** A second tap this soon after the first is the same shaky tap, not a new one. */
+export const SHAKY_MS = 500;
 export const DAY = 24 * HOUR;
 
 // 42s: the backup loader keeps only times after 1 January 1990 (UTC), so nothing earlier may be saved, or every later

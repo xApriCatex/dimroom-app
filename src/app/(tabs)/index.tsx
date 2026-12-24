@@ -8,8 +8,8 @@ import { EntryRow, fmtDay, fmtTime, openEntry } from '@/components/entry-row';
 import { JustOverCard } from '@/components/just-over-card';
 import { Body, Button, Card, Chip, Chips, H2, HEADING_MAX, Muted, Screen, Stats } from '@/components/ui';
 import { useCleanupStatus } from '@/lib/cleanup-status';
-import { clearJustOver, stopHeadache, useJustOver } from '@/lib/just-over';
-import { dailyRating, dateKey, duration, medicineDays, monthSummary, ongoing } from '@/lib/model';
+import { clearJustOver, justMoved, stopHeadache, useJustOver } from '@/lib/just-over';
+import { dailyRating, dateKey, duration, HOUR, medicineDays, monthSummary, ongoing } from '@/lib/model';
 import { plusNow, usePlus } from '@/lib/plus';
 import { askIfCalm, forgetOver, rateDue, useOver } from '@/lib/rate';
 import { allSaved, getData, rateToday, saveRateAsked, setSetting, undoDelete, updateEntry, useData, useNow, useRecentlyDeleted, useSavingIsOff, useUnsaved } from '@/lib/store';
@@ -93,13 +93,13 @@ export default function Today() {
       )}
 
       {done && just && typeof done.endAt === 'number' && (
-        <JustOverCard key={done.id} e={done} endAt={done.endAt} guessed={just.guessed} saved={!off && !unsaved.has(`entry:${done.id}`)} />
+        <JustOverCard key={done.id} e={done} endAt={done.endAt} state={just.state} saved={!off && !unsaved.has(`entry:${done.id}`)} />
       )}
 
       {live ? (
         <Card style={{ gap: 14 }}>
           <Body style={st.since} maxFontSizeMultiplier={HEADING_MAX}>{off || unsaved.has(`entry:${live.id}`) ? 'Headache noted, not saved yet · still going' : 'Headache saved · still going'}</Body>
-          <Muted>Started {dateKey(live.startAt) === todayKey ? '' : `${fmtDay(live.startAt)}, `}{fmtTime(live.startAt)}, {duration(now - live.startAt)} so far. {off || unsaved.has(`entry:${live.id}`) ? '' : 'You can put the phone down. '}Tap below when it stops.</Muted>
+          <Muted>Started {dateKey(live.startAt) === todayKey ? '' : `${fmtDay(live.startAt)}, `}{fmtTime(live.startAt)}, {duration(now - live.startAt)} so far. {off || unsaved.has(`entry:${live.id}`) || now - live.startAt > HOUR ? '' : 'You can put the phone down. '}Tap below when it stops.</Muted>
           <Chips>
             {[1, 2, 3].map(s => (
               <Chip key={s} flex label={SEV_NAME[s]} on={live.severity === s} bg={SEV[s]} color={SEV_TEXT[s]} onPress={() => updateEntry(live.id, { severity: s })} />
@@ -109,7 +109,7 @@ export default function Today() {
           <Button label="Add medicine, symptoms or notes" kind="quiet" onPress={() => openEntry(live.id)} />
         </Card>
       ) : (
-        <Button label="Log a headache" big onPress={() => router.push('/log')} hint="Then choose how bad it is" />
+        <Button label="Log a headache" big onPress={() => { if (!justMoved()) router.push('/log'); }} hint="Then choose how bad it is" />
       )}
 
       {entries.length === 0 && (
@@ -130,7 +130,7 @@ export default function Today() {
           </Muted>
           <Button label="See Dimroom Plus" kind="quiet" onPress={() => router.push('/plus')} />
           {/* QA M1: without Plus the daily question can still be switched off, here and in Settings. */}
-          <Button label={rated ? 'Turn off daily mode' : 'Hide this'} kind="quiet" onPress={() => setSetting('dailyMode', false)} hint="Turns daily mode off. It can be turned on again in Settings." />
+          <Button label="Turn off daily mode" kind="quiet" onPress={() => setSetting('dailyMode', false)} />
         </Card>
       )}
 
