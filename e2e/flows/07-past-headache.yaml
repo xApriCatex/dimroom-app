@@ -1,7 +1,7 @@
 # Someone who opens Dimroom for the first time with no headache today, and has one most days: logging is free and comes
-# before the words about Plus, and a headache from yesterday can be added in three taps. Its time is a guess until they
-# have looked at it; only then may the app ask for a rating.
-# run.sh then checks the database holds that one headache, on yesterday, and that the rating was asked for once.
+# before the words about Plus, and a headache from yesterday can be added in three taps. Its time is a guess: opening it and
+# leaving it changes nothing, and every place that shows the time says it is not known. Flow 08 settles it.
+# run.sh then checks the database holds that one headache, on yesterday, marked as a guess, and that no rating was asked for.
 appId: app.dimroom
 name: First run without a headache, a past one added
 ---
@@ -49,29 +49,26 @@ name: First run without a headache, a past one added
 - extendedWaitUntil:
     visible: "Saved for .*"
     timeout: 15000
-- assertVisible: ".*The time is a guess, .*"
+- assertVisible: ".*The time is not known: .* is Dimroom's guess\\..*"
 - assertNotVisible: "It hasn't stopped yet"
 - takeScreenshot: 21-past-headache-saved
 - tapOn: "Set the time or add details"
 - extendedWaitUntil:
     visible: "Medicine taken"
     timeout: 15000
+- assertVisible: "Time not known"
+- assertVisible: "The times below are Dimroom's guess\\..*"
+- assertVisible: "These times are right"
+- assertNotVisible: "Lasted .*"
+- takeScreenshot: 22-time-not-known
+# I don't remember: it is simply left.
 - tapOn: "Done"
-# The times have been looked at and Today is back: the app asks for a rating (Apple's own sheet). Say Not Now, as a
-# person would. The simulator may show nothing, so the sheet is not required; run.sh checks that it was asked for.
-- extendedWaitUntil:
-    visible: "Not Now"
-    timeout: 10000
-    optional: true
-- runFlow:
-    when:
-      visible: "Not Now"
-    commands:
-      - takeScreenshot: rating-sheet
-      - tapOn: "Not Now"
 - extendedWaitUntil:
     visible: "Log a headache"
     timeout: 15000
-- assertVisible: "Saved\\. It lasted 2 h.*"
-- assertNotVisible: ".*The time is a guess, .*"
-- takeScreenshot: 22-past-headache-looked-at
+- assertVisible: ".*The time is not known: .*"
+- scrollUntilVisible:
+    element: ".* · time not known, Mild"
+    direction: DOWN
+    timeout: 20000
+- takeScreenshot: 23-recent-not-known

@@ -65,7 +65,7 @@ xcrun simctl bootstatus "$UDID" -b | tail -2
 OLD_APP="${E2E_OLD_APP:-}"
 SWITCH_BEFORE="${E2E_SWITCH_BEFORE:-03-medicine-limit}"
 KEPT_IGNORE="${E2E_KEPT_IGNORE:-meta,medicine,entitlement}"  # 03 sets the limit on the medicine (checked by its own row check);
-# meta and entitlement hold the same note of Apple's last answer, stamped with the time of every check: same_plus judges it.
+# meta and entitlement each hold a copy of Apple's last answer, stamped with the time of every check: check_plus.py judges both.
 UPDATED=0; KEPT_CHECKED=0  # never taken from the caller's environment
 plistof() { /usr/libexec/PlistBuddy -c "Print :$2" "$1/Info.plist" 2>/dev/null; }
 # Copies every SQLite database of the app (with its journal, then folded in) into $1; fails when there is none.
@@ -81,21 +81,12 @@ app_dbs() {
   for F in "$1"/*.db "$1"/*.sqlite; do [ -f "$F" ] && sqlite3 "$F" "pragma wal_checkpoint(TRUNCATE);" >/dev/null 2>&1; done
   find "$1" -maxdepth 1 -type f \( -name '*.db' -o -name '*.sqlite' \) | grep -q .
 }
-# The answer about Plus must survive the update; only the time it was asked may move (update test 2026-12-22, run 50995637007).
-plus_until() { sqlite3 "$1" "select case when json_valid(value) then ifnull(json_extract(value,'$.until'),'none') else 'damaged' end from entitlement where id=1;" 2>/dev/null; }
-same_plus() {
-  local A B
-  [ -f "$1/dimroom-plus.db" ] || { echo "Plus: the old version kept no copy of Apple's answer (ok)"; return 0; }
-  A="$(plus_until "$1/dimroom-plus.db")"; B="$(plus_until "$2/dimroom-plus.db")"
-  [ -n "$A" ] || { echo "Plus: the old version had written no answer yet (ok)"; return 0; }
-  [ "$A" = "$B" ] || { echo "FAILED: Apple's answer about Plus was '$A' before the update and is '${B:-gone}' after it"; return 1; }
-  echo "Plus: Apple's answer is the same after the update (paid until: $B) (ok)"
-}
 kept_rows() {
   xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
   sleep 2
   app_dbs "$OUT/db-after-update" || { echo "FAILED: the new build's database could not be copied"; return 1; }
-  same_plus "$OUT/db-before-update" "$OUT/db-after-update" || return 1
+  # The answer about Plus must survive the update; only the time it was asked may move (update test 2026-12-22, run 50995637007).
+  python3 "$HERE/check_plus.py" "$OUT/db-before-update" "$OUT/db-after-update" || return 1
   python3 "$HERE/check_kept_rows.py" "$OUT/db-before-update" "$OUT/db-after-update" --ignore "$KEPT_IGNORE"
 }
 if [ -n "$OLD_APP" ]; then
@@ -175,10 +166,11 @@ DIARY=(--query "select * from entry order by id" --query "select * from dose ord
 
 # The checkers judge hand-made samples first, including ones that must fail (APP-CHECKLIST 43ad).
 python3 "$HERE/check_same.py" --selftest || { echo "ROBOT RUN FAILED: check_same.py misjudged its samples"; exit 1; }
+python3 "$HERE/check_plus.py" --selftest || { echo "ROBOT RUN FAILED: check_plus.py misjudged its samples"; exit 1; }
 python3 "$HERE/scan_log.py" --selftest || { echo "ROBOT RUN FAILED: scan_log.py misjudged its samples"; exit 1; }
 
 # The flows, in order (APP-CHECKLIST 43ag): every one must exist and run, and a flow file not in this list fails.
-FLOWS="01-first-run 02-log-headache 03-medicine-limit 04-plus-locked 05-after-restart 06-headache-now 07-past-headache"
+FLOWS="01-first-run 02-log-headache 03-medicine-limit 04-plus-locked 05-after-restart 06-headache-now 07-past-headache 08-time-settled"
 FAILED=0
 for X in "$HERE"/flows/*.yaml; do
   case " $FLOWS " in *" $(basename "$X" .yaml) "*) ;; *) echo "FAILED: flow $(basename "$X") is not in the list in run.sh"; FAILED=1 ;; esac
@@ -203,10 +195,12 @@ for F in $FLOWS; do
   FLOW="$HERE/flows/$F.yaml"
   echo "==== $F ===="
   if [ ! -f "$FLOW" ]; then echo "FAILED: flow $F.yaml is missing"; FAILED=1; continue; fi
+  DAY0="$(date +%F)"  # the date when the flow began; DAY1 below, when it ended (the simulator keeps the Mac's clock)
   robot 1200 --device "$UDID" test "$FLOW" \
     --test-output-dir="$OUT/$F" --debug-output="$OUT/$F/debug" --flatten-debug-output \
     --format=JUNIT --output="$OUT/$F.xml" 2>&1 | tee "$OUT/$F.console"
   CODE=${PIPESTATUS[0]}  # the console is kept: a driver that never starts leaves its words only there
+  DAY1="$(date +%F)"
   if [ $CODE -ne 0 ]; then
     FAILED=1
     echo "FAILED: $F (exit $CODE)."
@@ -260,15 +254,22 @@ for F in $FLOWS; do
     05-*)
       # Closed and opened again: every field of every diary row exactly as before.
       python3 "$HERE/check_same.py" same "$(db)" "$OUT/diary-after-03.json" "${DIARY[@]}" || FAILED=1 ;;
-    # 06 and 07 each start from a wiped app, as a new person does; every check on the older diary is done by then.
+    # 06 and 07 each start from a wiped app, as a new person does; every check on the older diary is done by then. 08 goes on
+    # with the headache of 07, after a restart.
     06-*)
       check_rows "holds the one severe headache, ended again after the stop was taken back" "attack|3|1;" \
         "select kind, severity, end_at is not null from entry" || FAILED=1
       check_rows "counts the first run as done" "true;" "select value from setting where key = 'onboarded'" || FAILED=1
       check_rows "asked for no rating after a headache of a few seconds" "0;" "select count(*) from setting where key = 'rateAsked'" || FAILED=1 ;;
     07-*)
-      check_rows "holds the one mild headache, two hours long, on yesterday" "attack|1|120|1;" \
-        "select kind, severity, (end_at - start_at) / 60000, date(start_at / 1000, 'unixepoch', 'localtime') between date('now', 'localtime', '-2 days') and date('now', 'localtime', '-1 day') from entry" || FAILED=1
+      # Yesterday is the day before the flow's own date; only a flow that ran over midnight has two of those.
+      check_rows "holds the one mild headache, two hours long, on yesterday, its time marked as a guess for that day" "attack|1|120|1|1;" \
+        "select kind, severity, (end_at - start_at) / 60000, date(start_at / 1000, 'unixepoch', 'localtime') in (date('$DAY0', '-1 day'), date('$DAY1', '-1 day')), day = date(start_at / 1000, 'unixepoch', 'localtime') from entry" || FAILED=1
+      check_rows "asked for no rating while the time is a guess" "0;" "select count(*) from setting where key = 'rateAsked'" || FAILED=1
+      python3 "$HERE/check_same.py" dump "$(db)" "$OUT/times-after-07.json" --query "select id, start_at, end_at, severity from entry" || FAILED=1 ;;
+    08-*)
+      check_rows "holds that headache with its time settled" "attack|1|1;" "select kind, severity, day is null from entry" || FAILED=1
+      python3 "$HERE/check_same.py" same "$(db)" "$OUT/times-after-07.json" --query "select id, start_at, end_at, severity from entry" || FAILED=1
       check_rows "asked for the rating once, at the first headache" "[1];" "select value from setting where key = 'rateAsked'" || FAILED=1 ;;
   esac
 done
