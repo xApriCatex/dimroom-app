@@ -5,11 +5,12 @@ import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View } from '
 
 import { fmtDay, fmtTime } from '@/components/entry-row';
 import { Chips, Muted, tap, useSettled } from '@/components/ui';
-import { justMoved } from '@/lib/just-over';
+import { justMoved, moved } from '@/lib/just-over';
 import { dateKey, type Dose, type Entry, type Medicine, menuLabels, SHAKY_MS } from '@/lib/model';
 import { addDose, removeDose } from '@/lib/store';
 import { C, F } from '@/theme';
 
+const steady = () => performance.now(); // a clock that never jumps (43cm)
 /** More than this is a list to read, which is what the headache's page is for. */
 const MOST = 4;
 
@@ -23,6 +24,7 @@ export function offered(medicines: readonly Medicine[], doses: readonly Dose[], 
 }
 
 export function TookMedicine({ entry, medicines, doses, today }: { entry: Entry; medicines: Medicine[]; doses: Dose[]; today: string }) {
+  const [stays, setStays] = useState(false); // the last Undo could not be saved
   const settled = useSettled(); // the second half of a shaky double tap on the button that was here before
   const tapped = useRef(-Infinity);
   const [mine, setMine] = useState<string | null>(null);
@@ -32,12 +34,20 @@ export function TookMedicine({ entry, medicines, doses, today }: { entry: Entry;
   if (!list.length && !taken.length) return null;
 
   const take = (m: Medicine) => {
-    if (!settled() || justMoved() || performance.now() - tapped.current < SHAKY_MS) return;
-    tapped.current = performance.now();
+    if (!settled() || justMoved() || steady() - tapped.current < SHAKY_MS) return;
+    tapped.current = steady();
     tap();
     const x = addDose(m.id, entry.id);
     setMine(x.id);
     if (Platform.OS !== 'android') AccessibilityInfo.announceForAccessibility(`${name(m)} written down at ${fmtTime(x.takenAt)}`);
+  };
+  const undo = (x: Dose) => {
+    if (justMoved()) return;
+    const gone = removeDose(x.id, x);
+    setStays(!gone);
+    if (!gone) return;
+    moved(); // the line goes, and the button below comes up under the finger
+    setMine(null);
   };
   return (
     <View style={{ gap: 8 }}>
@@ -59,13 +69,14 @@ export function TookMedicine({ entry, medicines, doses, today }: { entry: Entry;
           <View key={x.id} style={st.taken}>
             <Muted style={{ flexShrink: 1 }}>{`${what} at ${dateKey(x.takenAt) === today ? '' : `${fmtDay(x.takenAt)}, `}${fmtTime(x.takenAt)}`}</Muted>
             {x.id === mine && (
-              <Pressable onPress={() => { removeDose(x.id, x); setMine(null); }} accessibilityRole="button" accessibilityLabel={`Undo ${what}`} hitSlop={10}>
+              <Pressable onPress={() => undo(x)} accessibilityRole="button" accessibilityLabel={`Undo ${what}`} hitSlop={10}>
                 <Text style={st.undo}>Undo</Text>
               </Pressable>
             )}
           </View>
         );
       })}
+      {stays && mine !== null && <Muted accessibilityLiveRegion="polite">That could not be undone: the phone is not saving just now. Try again in a moment.</Muted>}
     </View>
   );
 }

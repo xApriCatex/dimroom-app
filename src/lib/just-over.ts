@@ -26,6 +26,8 @@ export const useJustOver = () => useSyncExternalStore(subscribe, () => just, () 
 // press whatever is now under the finger, so for a moment nothing here answers.
 let movedAt = -Infinity; // steady clock (43cm)
 export const justMoved = () => performance.now() - movedAt < SHAKY_MS;
+/** Something on Today was taken away, and what was below it is now under the finger. */
+export const moved = () => { movedAt = performance.now(); };
 
 // Once the phone is put away the card has done its work: the headache is under Recent.
 AppState.addEventListener?.('change', s => { if (s === 'background') { movedAt = -Infinity; set(null); } });

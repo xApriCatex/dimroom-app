@@ -392,11 +392,13 @@ export function updateDose(id: string, changes: Partial<{ takenAt: number; relie
   commit({ doses: data.doses.map(x => (x.id === id ? next : x)) });
 }
 
-export function removeDose(id: string, expected?: Dose) {
-  if (!unreadable && !retryPending()) return;
-  if (!data.doses.some(d => d.id === id && (!expected || d === expected))) return;
+/** False when it could not be taken away (the phone would not save), so nothing that offers it says it has gone. */
+export function removeDose(id: string, expected?: Dose): boolean {
+  if (!unreadable && !retryPending()) return false;
+  if (!data.doses.some(d => d.id === id && (!expected || d === expected))) return false;
   db.del('dose', id);
   commit({ doses: data.doses.filter(x => x.id !== id) });
+  return true;
 }
 
 // ---- medicines ----
