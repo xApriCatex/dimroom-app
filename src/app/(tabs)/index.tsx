@@ -6,6 +6,7 @@ import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View } from '
 
 import { EntryRow, fmtDay, fmtTime, openEntry } from '@/components/entry-row';
 import { JustOverCard } from '@/components/just-over-card';
+import { TookMedicine } from '@/components/took-medicine';
 import { Body, Button, Card, Chip, Chips, H2, HEADING_MAX, Muted, Screen, Stats } from '@/components/ui';
 import { useCleanupStatus } from '@/lib/cleanup-status';
 import { clearJustOver, justMoved, stopHeadache, useJustOver } from '@/lib/just-over';
@@ -105,6 +106,7 @@ export default function Today() {
               <Chip key={s} flex label={SEV_NAME[s]} on={live.severity === s} bg={SEV[s]} color={SEV_TEXT[s]} onPress={() => updateEntry(live.id, { severity: s })} />
             ))}
           </Chips>
+          <TookMedicine key={live.id} entry={live} medicines={medicines} doses={doses} today={todayKey} />
           <Button label="My headache has stopped" big onPress={() => stopHeadache(live.id)} hint="Records the end time as now" />
           <Button label="Add medicine, symptoms or notes" kind="quiet" onPress={() => openEntry(live.id)} />
         </Card>
