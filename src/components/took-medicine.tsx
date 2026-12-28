@@ -13,6 +13,7 @@ import { C, F } from '@/theme';
 const steady = () => performance.now(); // a clock that never jumps (43cm)
 /** More than this is a list to read, which is what the headache's page is for. */
 const MOST = 4;
+const STAYS = 'That could not be undone: the phone is not saving just now. Try again in a moment.';
 
 /** The medicines to offer: the ones taken last come first, in the order they had before this headache, so no button moves
  *  under a finger once one is tapped. Hidden ones stay out. */
@@ -45,6 +46,7 @@ export function TookMedicine({ entry, medicines, doses, today }: { entry: Entry;
     if (justMoved()) return;
     const gone = removeDose(x.id, x);
     setStays(!gone);
+    if (Platform.OS !== 'android') AccessibilityInfo.announceForAccessibility(gone ? 'Taken back' : STAYS);
     if (!gone) return;
     moved(); // the line goes, and the button below comes up under the finger
     setMine(null);
@@ -76,13 +78,13 @@ export function TookMedicine({ entry, medicines, doses, today }: { entry: Entry;
           </View>
         );
       })}
-      {stays && mine !== null && <Muted accessibilityLiveRegion="polite">That could not be undone: the phone is not saving just now. Try again in a moment.</Muted>}
+      {stays && mine !== null && <Muted accessibilityLiveRegion="polite">{STAYS}</Muted>}
     </View>
   );
 }
 
 const st = StyleSheet.create({
-  med: { minHeight: 48, paddingHorizontal: 16, borderRadius: 12, borderWidth: 1, borderColor: C.line, alignItems: 'center', justifyContent: 'center' },
+  med: { maxWidth: '100%', minHeight: 48, paddingHorizontal: 16, borderRadius: 12, borderWidth: 1, borderColor: C.line, alignItems: 'center', justifyContent: 'center' },
   medText: { fontFamily: F.sans, fontSize: 17, lineHeight: 22, fontWeight: '600', color: C.text, textAlign: 'center' },
   taken: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 32 },
   undo: { fontFamily: F.sans, fontSize: 16, lineHeight: 21, color: C.text, textDecorationLine: 'underline', paddingVertical: 6 },

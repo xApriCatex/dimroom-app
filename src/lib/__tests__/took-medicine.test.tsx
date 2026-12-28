@@ -50,6 +50,25 @@ test('one tap writes the medicine down with the running headache at this minute,
   expect(store.getData().doses).toHaveLength(2);
 });
 
+test('an Undo the phone could not save says so and stays; the second half of a double Undo presses nothing', async () => {
+  await open([med('Ibuprofen')]);
+  await later(10_000); // the test's clock starts again at nought: past the last test's Undo
+  await fireEvent.press(screen.getByRole('button', { name: 'Ibuprofen, taken now' }));
+  const remove = jest.spyOn(store, 'removeDose').mockReturnValueOnce(false);
+  await fireEvent.press(screen.getByRole('button', { name: 'Undo Ibuprofen' }));
+  expect(screen.getByText(/could not be undone/)).toBeTruthy();
+  expect(store.getData().doses).toHaveLength(1);
+  await fireEvent.press(screen.getByRole('button', { name: 'Undo Ibuprofen' }));
+  expect(remove).toHaveBeenCalledTimes(2);
+  expect(screen.queryByText(/could not be undone/)).toBeNull();
+  expect(store.getData().doses).toHaveLength(0);
+  await fireEvent.press(screen.getByRole('button', { name: 'My headache has stopped' }));
+  expect(store.getData().entries[0].endAt).toBeNull();
+  await later(600);
+  await fireEvent.press(screen.getByRole('button', { name: 'My headache has stopped' }));
+  expect(store.getData().entries[0].endAt).not.toBeNull();
+});
+
 test('a tap that lands as the card appears is not a medicine', async () => {
   await open([med('Ibuprofen')]);
   await fireEvent.press(screen.getByRole('button', { name: 'Ibuprofen, taken now' }));
