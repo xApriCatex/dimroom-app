@@ -17,6 +17,7 @@
     "expo-iap": "^6.2.0",
     "expo-image": "~58.0.19",
     "expo-linking": "~58.0.18",
+    "expo-localization": "~58.0.5",
     "expo-print": "~58.0.9",
     "expo-router": "~58.1.2",
     "expo-sharing": "~58.0.25",

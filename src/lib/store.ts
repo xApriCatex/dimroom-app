@@ -344,6 +344,9 @@ export function useRecentlyDeleted(now: number, withinMs = 8000) {
   return last && Math.abs(now - last.at) < withinMs ? last : null;
 }
 
+/** Everything is saved, and no Undo of a deleted headache is on offer. */
+export const settled = () => allSaved() && !(lastDeleted && Math.abs(Date.now() - lastDeleted.at) < 8000);
+
 export function undoDelete(version = lastDeleted?.version) {
   if (!lastDeleted || lastDeleted.version !== version) return;
   const { entry: deleted, doses, at } = lastDeleted;

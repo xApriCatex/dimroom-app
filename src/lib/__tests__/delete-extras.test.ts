@@ -94,3 +94,13 @@ test('Delete everything: no attack, day, dose, medicine or own symptom is left a
   expect(rows.entry.size + rows.dose.size + rows.medicine.size).toBe(0);
   expect([...rows.tag.values()].map(t => (t as { label: string }).label)).not.toContain('Red wine');
 });
+
+test('43hx: the app does not start afresh for a new time zone while Undo of a deleted headache is on offer', () => {
+  const { store } = start();
+  const { attacks } = fullDiary(store);
+  expect(store.settled()).toBe(true);
+  store.removeEntry(attacks[0]);
+  expect(store.settled()).toBe(false);
+  store.undoDelete();
+  expect(store.settled()).toBe(true);
+});

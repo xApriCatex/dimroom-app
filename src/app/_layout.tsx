@@ -1,4 +1,4 @@
-import { DarkTheme, type ErrorBoundaryProps, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, type ErrorBoundaryProps, Stack, ThemeProvider, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -6,7 +6,8 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Button, Muted, SaveWarning } from '@/components/ui';
 import { startPlus } from '@/lib/plus';
 import { finishCleanup } from '@/lib/share';
-import { readyToReplace } from '@/lib/store';
+import { readyToReplace, settled } from '@/lib/store';
+import { onPage, watchZone } from '@/lib/zone-watch';
 import { C, F } from '@/theme';
 
 /** Rule 43dc: a screen that crashed shows this instead of a blank app. It says only what it knows. */
@@ -27,6 +28,10 @@ const pushed = { headerShown: true, headerStyle: { backgroundColor: C.bg }, head
 
 export default function RootLayout() {
   useEffect(() => { void startPlus(); if (readyToReplace()) void finishCleanup(); }, []);
+  // On return in another time zone the app starts afresh (43hx).
+  const path = usePathname();
+  useEffect(() => { onPage(path); }, [path]);
+  useEffect(() => watchZone(settled), []);
   return (
     <ThemeProvider value={theme}>
       <StatusBar style="light" />
